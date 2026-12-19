@@ -11,6 +11,7 @@ import datetime as dt
 import json
 import os
 import sys
+import time
 import urllib.request
 import xml.etree.ElementTree as ET
 
@@ -50,12 +51,13 @@ def fetch_rss(channel, proxy):
         headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"},
     )
     last_err = None
-    for _ in range(3):
+    for attempt in range(5):
         try:
             with opener.open(req, timeout=25) as r:
                 return r.read()
         except Exception as e:  # noqa: BLE001
             last_err = e
+            time.sleep(1.5 + attempt * 1.5)
     raise RuntimeError(f"RSS fetch failed: {last_err}")
 
 
@@ -115,9 +117,14 @@ def main():
     new_ids = []
 
     # 多频道并行抓取（50+ 频道也不会串行超时），单频道失败不影响其它频道
-    workers = min(8, max(1, len(channels)))
+    workers = min(6, max(1, len(channels)))
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
-        results = list(ex.map(lambda ch: fetch_channel(ch, args.proxy), channels))
+        futs = []
+        for idx, ch in enumerate(channels):
+            if idx:
+                time.sleep(0.4)  # 稍微错开并发请求，降低被对端直接断连的概率
+            futs.append(ex.submit(fetch_channel, ch, args.proxy))
+        results = [f.result() for f in futs]
 
     for ch, entries, err in results:
         if err:
