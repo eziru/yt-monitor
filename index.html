@@ -280,7 +280,7 @@
             ${v["本地目录"] ? `<span>本地：${esc(v["本地目录"])}</span>` : ""}
             ${v["备注"] ? `<span>备注：${esc(v["备注"])}</span>` : ""}
           </div>
-          ${v["AI摘要"] ? `<details class="ai-sum"><summary>AI 摘要</summary><div>${esc(v["AI摘要"])}</div></details>` : ""}
+          ${v["AI摘要"] ? `<details class="ai-sum"><summary>AI 摘要${v["AI摘要来源"] ? `（基于${esc(v["AI摘要来源"])}）` : ""}</summary><div>${esc(v["AI摘要"])}</div></details>` : ""}
         </div>
         <div class="right">
           <a class="btn" href="https://www.youtube.com/watch?v=${esc(v.id)}" target="_blank" rel="noopener">打开 YouTube</a>

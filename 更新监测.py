@@ -89,6 +89,8 @@ def parse_rss(xml_bytes):
         thumb = m.get("url", "") if m is not None else ""
         stats = e.find("media:group/media:community/media:statistics", NS)
         views = int(stats.get("views")) if stats is not None and stats.get("views") else None
+        desc_el = e.find("media:group/media:description", NS)
+        desc = ((desc_el.text or "").strip() if desc_el is not None else "")[:4000]
         out.append(
             {
                 "id": vid,
@@ -96,6 +98,7 @@ def parse_rss(xml_bytes):
                 "published": published,
                 "thumbnail": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg",
                 "views": views,
+                "desc": desc,
             }
         )
     return out
@@ -161,6 +164,7 @@ def main():
                     "duration": None,
                     "views": ent["views"],
                     "thumbnail": ent["thumbnail"],
+                    "简介": ent.get("desc", ""),
                     "中文名": "",
                     "本地目录": "",
                     "状态": "短片" if "#" in ent["title"] else "未处理",
@@ -174,6 +178,8 @@ def main():
             else:
                 # 只更新易变字段，保留人工维护的中文名 / 状态 / B站信息
                 v["title"] = ent["title"] or v.get("title", "")
+                if ent.get("desc"):
+                    v["简介"] = ent["desc"]
                 if ent["published"]:
                     v["published"] = ent["published"]
                 if ent["views"] is not None:

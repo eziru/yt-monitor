@@ -181,18 +181,68 @@ def fetch_transcript(vid, proxy=""):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def make_summary(cfg, api_key, v, transcript):
+def fetch_transcript_curl(vid):
+    """备用：用 curl 抓 watch 页，解析 captionTracks 后取 json3 字幕。"""
+    curl = shutil.which("curl")
+    if not curl:
+        return ""
+    tmp = tempfile.mktemp(suffix=".html")
+    try:
+        r = subprocess.run(
+            [curl, "-s", "--compressed", "--max-time", "25", "-A", UA,
+             "-H", "Accept-Language: en-US,en;q=0.9",
+             "-b", "CONSENT=YES+cb.20210328-17-p0.en+FX+123",
+             f"https://www.youtube.com/watch?v={vid}&hl=en", "-o", tmp],
+            capture_output=True, timeout=35,
+        )
+        if r.returncode != 0 or not os.path.exists(tmp):
+            return ""
+        html = open(tmp, encoding="utf-8", errors="ignore").read()
+        m = re.search(r'"captionTracks":(\[.*?\])', html)
+        if not m:
+            return ""
+        tracks = json.loads(m.group(1).replace("\\u0026", "&"))
+        en = [t for t in tracks if (t.get("languageCode") or "").startswith("en")]
+        if not en:
+            return ""
+        url = en[0].get("baseUrl", "")
+        if not url:
+            return ""
+        r2 = subprocess.run([curl, "-s", "--max-time", "25", "-A", UA, url + "&fmt=json3"], capture_output=True, timeout=35)
+        if r2.returncode == 0 and r2.stdout:
+            txt = parse_json3(r2.stdout.decode("utf-8", "ignore"))
+            if txt:
+                return txt
+        return ""
+    except Exception:  # noqa: BLE001
+        return ""
+    finally:
+        try:
+            os.remove(tmp)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def make_summary(cfg, api_key, v, transcript, source="字幕"):
     limit = int(cfg.get("summary_max_chars", 20000))
     text = transcript.strip()
     if len(text) > limit:
         tail = int(limit * 0.15)
         text = text[: limit - tail] + "\n...\n" + text[-tail:]
-    system = (
-        "你是视频内容编辑。根据给出的英文字幕，用中文写一段3到5句话的内容摘要，"
-        "说清这期视频具体讲了什么、关键事件或转折；客观准确，不分点、不添加字幕里没有的信息，"
-        "控制在150到250字左右，只输出摘要正文。"
-    )
-    user = f"视频标题：{v['title']}\n\n字幕内容：\n{text}"
+    if source == "字幕":
+        system = (
+            "你是视频内容编辑。根据给出的英文字幕，用中文写一段3到5句话的内容摘要，"
+            "说清这期视频具体讲了什么、关键事件或转折；客观准确，不分点、不添加字幕里没有的信息，"
+            "控制在150到250字左右，只输出摘要正文。"
+        )
+        user = f"视频标题：{v['title']}\n\n字幕内容：\n{text}"
+    else:
+        system = (
+            "你是视频内容编辑。根据视频标题和简介，用中文写一段3到5句话的内容梗概，"
+            "说明这期视频的主题和主要看点；客观准确，不分点、不编造简介里没有的具体情节，"
+            "控制在120到220字左右，只输出正文。"
+        )
+        user = f"视频标题：{v['title']}\n\n视频简介：\n{text}"
     return call_deepseek(cfg, api_key, system, user, temperature=0.4, max_tokens=500).strip()
 
 
@@ -261,23 +311,31 @@ def main():
         for v in cands:
             print(f"  fetching transcript {v['id']} ...")
             tr = fetch_transcript(v["id"], args.proxy)
+            source = "字幕"
+            if len(tr) < 80:
+                tr = fetch_transcript_curl(v["id"])
+            if len(tr) < 80:
+                tr = (v.get("简介") or "").strip()
+                source = "简介"
             if len(tr) < 80:
                 v["AI摘要重试"] = int(v.get("AI摘要重试") or 0) + 1
                 if v["AI摘要重试"] >= 3:
-                    v["AI摘要"] = "（该视频暂无可用英文字幕，无法生成摘要）"
+                    v["AI摘要"] = "（该视频暂无可用字幕和简介，无法生成摘要）"
+                    v["AI摘要来源"] = "无"
                     v["AI摘要时间"] = today
                 changed = True
-                print(f"  no transcript for {v['id']} (retry {v['AI摘要重试']})")
+                print(f"  no transcript/desc for {v['id']} (retry {v['AI摘要重试']})")
                 continue
             try:
-                summary = make_summary(cfg, api_key, v, tr)
+                summary = make_summary(cfg, api_key, v, tr, source)
                 if summary:
                     v["AI摘要"] = summary
+                    v["AI摘要来源"] = source
                     v["AI摘要时间"] = today
                     v.pop("AI摘要重试", None)
                     changed = True
                     ok += 1
-                    print(f"  summary ok {v['id']} ({len(tr)} chars transcript)")
+                    print(f"  summary ok {v['id']} (source={source}, {len(tr)} chars)")
             except Exception as e:  # noqa: BLE001
                 print(f"  WARN summary {v['id']}: {e}", file=sys.stderr)
                 if "HTTP 401" in str(e) or "HTTP 402" in str(e) or "HTTP 403" in str(e):
