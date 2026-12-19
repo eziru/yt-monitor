@@ -4,20 +4,54 @@
     "name": "Bunker Days",
     "handle": "@BunkerDays",
     "note": "《地堡求生》系列（已搬 01–03）",
-    "rss": "https://www.youtube.com/feeds/videos.xml?channel_id=UCxDx8sCdfHWnOa1E_iemtFw"
+    "rss": "https://www.youtube.com/feeds/videos.xml?channel_id=UCxDx8sCdfHWnOa1E_iemtFw",
+    "subscribers": 13300,
+    "subscribers_text": "13.3 thousand",
+    "subscribers_updated": "2026-12-19 18:03",
+    "videos_total": 12
   },
   {
     "id": "UCEwbkI91uCLJnbf9Wf67X9w",
     "name": "Headlamp Guy",
     "handle": "@guyheadlamp",
     "note": "《绝对零度》《紧急警报》等生存故事（已搬 5 集）",
-    "rss": "https://www.youtube.com/feeds/videos.xml?channel_id=UCEwbkI91uCLJnbf9Wf67X9w"
+    "rss": "https://www.youtube.com/feeds/videos.xml?channel_id=UCEwbkI91uCLJnbf9Wf67X9w",
+    "subscribers": 46800,
+    "subscribers_text": "46.8 thousand",
+    "subscribers_updated": "2026-12-19 18:03",
+    "videos_total": 76
   },
   {
     "id": "UCpgrEMx8diLrw7YNQ6r3uUw",
     "name": "Ink Explainer",
     "handle": "@Inkexplainer96",
     "note": "科普解说（已搬 1 期）",
-    "rss": "https://www.youtube.com/feeds/videos.xml?channel_id=UCpgrEMx8diLrw7YNQ6r3uUw"
+    "rss": "https://www.youtube.com/feeds/videos.xml?channel_id=UCpgrEMx8diLrw7YNQ6r3uUw",
+    "subscribers": 191000,
+    "subscribers_text": "191 thousand",
+    "subscribers_updated": "2026-12-19 18:03",
+    "videos_total": 22
+  },
+  {
+    "id": "UCjXCoo0SOXZD8BFgb5ABlMg",
+    "name": "IFNation",
+    "handle": "@ifnation-f4z",
+    "note": "What If 假设情景动画（新加入）",
+    "rss": "https://www.youtube.com/feeds/videos.xml?channel_id=UCjXCoo0SOXZD8BFgb5ABlMg",
+    "subscribers": 81400,
+    "subscribers_text": "81.4 thousand",
+    "subscribers_updated": "2026-12-19 18:03",
+    "videos_total": 87
+  },
+  {
+    "id": "UCopzq4NX3eYYPyw1VUi-8Xw",
+    "name": "Dumb Doggo",
+    "handle": "@DumbDoggoAnimation",
+    "note": "动画短剧（新加入）",
+    "rss": "https://www.youtube.com/feeds/videos.xml?channel_id=UCopzq4NX3eYYPyw1VUi-8Xw",
+    "subscribers": 890000,
+    "subscribers_text": "890 thousand",
+    "subscribers_updated": "2026-12-19 18:03",
+    "videos_total": 21
   }
 ]

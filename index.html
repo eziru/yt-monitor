@@ -137,6 +137,12 @@
     if (n >= 1e4) return (n/1e4).toFixed(1) + "万";
     return String(n);
   };
+  const fmtSubs = n => {
+    if (n == null) return "—";
+    if (n >= 1e8) return (n/1e8).toFixed(2) + "亿";
+    if (n >= 1e4) return (n/1e4).toFixed(1) + "万";
+    return String(n);
+  };
   const fmtDur = s => {
     if (s == null) return "";
     s = Math.round(s);
@@ -183,7 +189,8 @@
     const showCards = channels.length <= 8;
     $("#chSel").innerHTML = `<option value="">全部频道（${channels.length}）</option>` + channels.map(c => {
       const n = videos.filter(v => v.channel_id === c.id && v["状态"] !== "短片").length;
-      return `<option value="${esc(c.id)}" ${filterChannel === c.id ? "selected" : ""}>${esc(c.name)}（${n}）</option>`;
+      const sub = c.subscribers != null ? " · " + fmtSubs(c.subscribers) + "订阅" : "";
+      return `<option value="${esc(c.id)}" ${filterChannel === c.id ? "selected" : ""}>${esc(c.name)}（${n}${sub}）</option>`;
     }).join("");
     if (!showCards) {
       $("#channels").innerHTML = "";
@@ -201,7 +208,7 @@
       return `<div class="ch ${filterChannel === c.id ? "active" : ""}" data-cid="${esc(c.id)}">
         <div><span class="name">${esc(c.name)}</span><span class="handle">${esc(c.handle || "")}</span></div>
         <div class="note">${esc(c.note || "")}</div>
-        <div class="row"><span>长片 <b>${longVids.length}</b></span><span>已汉化 <b>${done}</b></span><span>待处理 <b>${pending}</b></span><span>总播放 <b>${fmtViews(views)}</b></span></div>
+        <div class="row"><span>订阅 <b>${fmtSubs(c.subscribers)}</b></span><span>长片 <b>${longVids.length}</b></span><span>已汉化 <b>${done}</b></span><span>待处理 <b>${pending}</b></span><span>总播放 <b>${fmtViews(views)}</b></span></div>
         <div class="row" style="margin-top:4px"><span>最新发布 <b>${esc(latest)}</b></span></div>
       </div>`;
     }).join("");

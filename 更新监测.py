@@ -10,6 +10,7 @@ import concurrent.futures
 import datetime as dt
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -104,12 +105,59 @@ def parse_rss(xml_bytes):
     return out
 
 
+def subs_to_number(text):
+    if not text:
+        return None
+    t = str(text).strip().lower().replace(",", "")
+    m = re.match(r"([\d.]+)\s*(thousand|million|billion|k|m|b)?", t)
+    if not m:
+        return None
+    n = float(m.group(1))
+    unit = m.group(2) or ""
+    mult = {"thousand": 1e3, "k": 1e3, "million": 1e6, "m": 1e6, "billion": 1e9, "b": 1e9}.get(unit, 1)
+    return int(round(n * mult))
+
+
+def fetch_subscribers(ch, proxy):
+    """用 curl 抓频道页，读取订阅数与视频总数。失败返回 None。"""
+    curl = shutil.which("curl")
+    if not curl or not ch.get("handle"):
+        return None
+    cmd = [
+        curl, "-s", "--compressed", "--max-time", "25", "-A",
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "-H", "Accept-Language: en-US,en;q=0.9",
+        "-b", "CONSENT=YES+cb.20210328-17-p0.en+FX+123",
+        f"https://www.youtube.com/{ch['handle']}?hl=en",
+    ]
+    if proxy:
+        cmd[1:1] = ["-x", proxy]
+    try:
+        r = subprocess.run(cmd, capture_output=True, timeout=40)
+        html = r.stdout.decode("utf-8", "ignore")
+        m = re.search(r'accessibilityLabel":"([^"]*?)\s+subscribers?,\s*([\d,]+)\s+videos"', html)
+        if not m:
+            m = re.search(r'accessibilityLabel":"([^"]*?)\s+subscribers?"', html)
+        if not m:
+            return None
+        num = subs_to_number(m.group(1))
+        if num is None:
+            return None
+        out = {"subscribers_text": m.group(1).strip(), "subscribers": num}
+        if m.lastindex and m.lastindex >= 2:
+            out["videos_total"] = int(m.group(2).replace(",", ""))
+        return out
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def fetch_channel(ch, proxy):
     try:
         entries = parse_rss(fetch_rss(ch, proxy))
-        return ch, entries, None
+        meta = fetch_subscribers(ch, proxy)
+        return ch, entries, None, meta
     except Exception as e:  # noqa: BLE001
-        return ch, [], str(e)
+        return ch, [], str(e), None
 
 
 def write_data_js(channels, videos):
@@ -146,11 +194,17 @@ def main():
             futs.append(ex.submit(fetch_channel, ch, args.proxy))
         results = [f.result() for f in futs]
 
-    for ch, entries, err in results:
+    for ch, entries, err, meta in results:
         if err:
             print(f"ERROR {ch['name']}: {err}", file=sys.stderr)
             status["channels"].append({"id": ch["id"], "name": ch["name"], "count": 0, "error": err})
             continue
+        if meta:
+            ch["subscribers"] = meta["subscribers"]
+            ch["subscribers_text"] = meta["subscribers_text"]
+            ch["subscribers_updated"] = now
+            if meta.get("videos_total") is not None:
+                ch["videos_total"] = meta["videos_total"]
         status["channels"].append({"id": ch["id"], "name": ch["name"], "count": len(entries), "error": None})
         for ent in entries:
             v = by_id.get(ent["id"])
@@ -191,6 +245,7 @@ def main():
 
     videos.sort(key=lambda v: (v.get("published") or "", v.get("id") or ""), reverse=True)
     save("videos.json", videos)
+    save("channels.json", channels)
     save("status.json", status)
     write_data_js(channels, videos)
 
