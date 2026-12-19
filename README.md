@@ -9,6 +9,8 @@
 - `data/videos.json`：全部视频总表（脚本会自动更新标题/播放量/发布时间，人工字段会保留）
 - `data/data.js`：由脚本生成，供 `index.html` 直接读取（双击本地打开也能看）
 - `更新监测.py`：抓取各频道 YouTube RSS 并更新数据
+- `同步B站.py`：抓取 B 站账号（UID 44005846）已发布视频，按时长匹配并回填 `B站/已发布` 与链接
+- `data/bili.json`：B 站空间同步结果（含未匹配 / 待确认列表）
 - `.github/workflows/update.yml`：GitHub Actions 每天自动执行更新
 
 ## 本地使用

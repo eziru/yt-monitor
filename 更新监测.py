@@ -135,9 +135,12 @@ def main():
     # 按发布时间倒序
     videos.sort(key=lambda v: (v.get("published") or "", v.get("id") or ""), reverse=True)
     save("videos.json", videos)
+    bili = load("bili.json", {})
+    unm = (bili.get("unmatched") or []) + [a["bili"] for a in (bili.get("ambiguous") or [])]
     with open(os.path.join(DATA, "data.js"), "w", encoding="utf-8") as f:
         f.write("window.CHANNELS = " + json.dumps(channels, ensure_ascii=False) + ";\n")
         f.write("window.VIDEOS = " + json.dumps(videos, ensure_ascii=False) + ";\n")
+        f.write("window.BILI_UNMATCHED = " + json.dumps(unm, ensure_ascii=False) + ";\n")
         f.write('window.UPDATED_AT = "' + dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).strftime("%Y-%m-%d %H:%M") + '";\n')
 
     print(f"total videos: {len(videos)}")

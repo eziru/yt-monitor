@@ -89,6 +89,12 @@
   </div>
 
   <div class="list" id="list"></div>
+
+  <div id="unmatchedWrap" style="display:none;margin-top:22px">
+    <h2 style="font-size:16px;margin:0 0 8px">B 站已发布但未匹配到台账</h2>
+    <div class="sub" style="margin-bottom:8px">按标题改过名或时长差异较大的视频会列在这里，可手动加到 videos.json，或告诉我调整匹配规则。</div>
+    <div class="list" id="unmatchedList"></div>
+  </div>
   <footer>数据来源：各频道 YouTube RSS · 由 GitHub Actions 每日自动更新</footer>
 </div>
 
@@ -217,6 +223,7 @@
             <span>${esc(v.channel)}</span>
             <span>${esc(v.published || "")}</span>
             <span>播放 ${fmtViews(v.views)}</span>
+            ${v["B站播放"] != null ? `<span>B站播放 ${fmtViews(v["B站播放"])}</span>` : ""}
             ${v["本地目录"] ? `<span>本地：${esc(v["本地目录"])}</span>` : ""}
             ${v["备注"] ? `<span>备注：${esc(v["备注"])}</span>` : ""}
           </div>
@@ -231,7 +238,20 @@
 
   $("#q").addEventListener("input", e => { keyword = e.target.value; renderList(); });
 
-  renderStats(); renderChannels(); renderSeg(); renderList();
+  function renderUnmatched(){
+    const arr = window.BILI_UNMATCHED || [];
+    if (!arr.length) return;
+    $("#unmatchedWrap").style.display = "block";
+    $("#unmatchedList").innerHTML = arr.map(b => `<div class="card">
+      <div class="info">
+        <div class="t-title">${esc(b.title)}</div>
+        <div class="meta"><span>${esc(b.bvid || "")}</span><span>${esc(b.published || "")}</span><span>时长 ${b.length != null ? fmtDur(b.length) : "—"}</span><span>播放 ${fmtViews(b.play)}</span></div>
+      </div>
+      <div class="right"><a class="btn" href="${esc(b.link || ("https://www.bilibili.com/video/" + (b.bvid || "")))}" target="_blank" rel="noopener">打开 B 站</a></div>
+    </div>`).join("");
+  }
+
+  renderStats(); renderChannels(); renderSeg(); renderList(); renderUnmatched();
 })();
 </script>
 </body>
