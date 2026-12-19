@@ -23,7 +23,7 @@ jobs:
         run: pip install yt-dlp
       - name: AI 生成中文标题与摘要
         env:
-          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY || secrets.DEEPSEEK }}
         run: python AI处理.py
       - name: 同步 B 站已发布视频
         run: python 同步B站.py
