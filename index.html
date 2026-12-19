@@ -61,6 +61,9 @@
   .right{display:flex;flex-direction:column;gap:6px;align-items:flex-end;flex:0 0 auto}
   .btn{font-size:12.5px;padding:5px 10px;border-radius:8px;border:1px solid var(--line);color:var(--text);background:var(--panel2)}
   .btn:hover{border-color:var(--accent);text-decoration:none}
+  .ai-sum{margin-top:6px;font-size:12.5px;color:#c8d2dd}
+  .ai-sum summary{cursor:pointer;color:var(--accent);font-size:12.5px}
+  .ai-sum>div{margin-top:4px;padding:8px 10px;background:var(--panel2);border-radius:8px;line-height:1.6}
   .empty{padding:40px;text-align:center;color:var(--muted)}
   footer{color:var(--muted);font-size:12px;margin-top:22px;text-align:center}
   @media (max-width:720px){
@@ -231,7 +234,7 @@
       if (filterStatus !== "全部" && v["状态"] !== filterStatus) return false;
       if (filterStatus === "全部" && v["状态"] === "短片") return false;
       if (kw) {
-        const hay = [v.title, v["中文名"], v.id, v.channel, v["备注"]].join(" ").toLowerCase();
+        const hay = [v.title, v["中文名"], v["AI中文名"], v["AI摘要"], v.id, v.channel, v["备注"]].join(" ").toLowerCase();
         if (!hay.includes(kw)) return false;
       }
       return true;
@@ -265,7 +268,7 @@
         </a>
         <div class="info">
           <div class="t-title">${esc(v.title)}</div>
-          ${v["中文名"] ? `<div class="t-zh">中文名：${esc(v["中文名"])}</div>` : ""}
+          ${(v["中文名"] || v["AI中文名"]) ? `<div class="t-zh">${v["中文名"] ? "中文名" : "AI 中文名"}：${esc(v["中文名"] || v["AI中文名"])}</div>` : ""}
           <div class="meta">
             <span class="badge ${stClass}">${esc(st)}</span>
             <span class="badge b-bili-${esc(bili)}">B站：${esc(bili)}</span>
@@ -277,6 +280,7 @@
             ${v["本地目录"] ? `<span>本地：${esc(v["本地目录"])}</span>` : ""}
             ${v["备注"] ? `<span>备注：${esc(v["备注"])}</span>` : ""}
           </div>
+          ${v["AI摘要"] ? `<details class="ai-sum"><summary>AI 摘要</summary><div>${esc(v["AI摘要"])}</div></details>` : ""}
         </div>
         <div class="right">
           <a class="btn" href="https://www.youtube.com/watch?v=${esc(v.id)}" target="_blank" rel="noopener">打开 YouTube</a>

@@ -1,0 +1,13 @@
+{
+  "enabled": true,
+  "provider": "deepseek",
+  "api_base": "https://api.deepseek.com",
+  "model": "deepseek-chat",
+  "auto_title": true,
+  "title_batch": 60,
+  "auto_summary": true,
+  "summary_batch": 3,
+  "summary_days": 14,
+  "summary_max_chars": 20000,
+  "timeout": 90
+}

@@ -10,6 +10,8 @@
 - `data/data.js`：由脚本生成，供 `index.html` 直接读取（双击本地打开也能看）
 - `更新监测.py`：并行抓取各频道 YouTube RSS 并更新数据（单频道失败不影响其它频道，错误记录在 `data/status.json`）
 - `同步B站.py`：抓取 B 站账号（UID 44005846）已发布视频，多信号打分自动匹配并回填 `B站/已发布` 与链接
+- `AI处理.py`：用 DeepSeek 生成 AI 中文标题和最近新视频的内容摘要（需要配置 `DEEPSEEK_API_KEY`）
+- `data/ai_config.json`：AI 相关配置（模型、每次生成数量上限、摘要时间窗口等）
 - `data/bili.json`：B 站空间同步结果（含未匹配 / 待确认及候选建议）
 - `data/manual_match.json`：人工强制匹配表（优先级最高）
 - `data/status.json`：上次抓取状态（各频道是否失败）
@@ -69,6 +71,28 @@ python 更新监测.py --proxy http://127.0.0.1:7892
   - 新视频超过 30 秒以上的改动，可跑一次音频/画面指纹（如 chromaprint / 抽帧哈希）做深度校验
   - 每日指标另存历史快照，用来画播放增长曲线
   - 新视频多时按频道分组刷新或拆成每周汇总邮件/Issue 提醒
+
+## DeepSeek AI 功能
+
+在 GitHub 仓库里配置 Secret（**不是**放到网页或代码里）：
+
+1. 打开仓库页面 → 顶部 **Settings** → 左侧 **Secrets and variables** → **Actions**
+2. 点 **New repository secret**，Name 填 `DEEPSEEK_API_KEY`，Secret 填 DeepSeek 的 API Key，保存即可
+
+`data/ai_config.json` 已预置好，一般不需要改：
+
+| 配置项 | 当前值 | 说明 |
+| :--- | :--- | :--- |
+| `auto_title` | `true` | 给没有人工中文名的长视频生成 `AI中文名`，每次最多 `title_batch` 条，结果永久缓存 |
+| `title_batch` | `60` | 首次可一次补完存量，之后每天只有新视频 |
+| `auto_summary` | `true` | 仅对 `状态=未处理` 且最近 `summary_days` 天内发布的视频生成摘要 |
+| `summary_batch` | `3` | 每次最多生成 3 条摘要，控制成本 |
+| `summary_days` | `14` | “新发布”的时间窗口（天） |
+| `summary_max_chars` | `20000` | 送给模型的字幕最大字符数 |
+
+- 摘要会先用 `yt-dlp` 抓该视频的英文自动字幕；抓不到字幕会自动重试，连续 3 次失败才标记为无字幕。
+- 已有 `AI中文名` / `AI摘要` 的视频不会重复调用 API；人工填写的 `中文名` 永远优先于 AI 标题。
+- 页面上 AI 中文标题会标注“AI 中文名”，摘要可点开查看。
 
 ## 部署到 GitHub Pages
 

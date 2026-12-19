@@ -19,6 +19,12 @@ jobs:
           python-version: "3.11"
       - name: 抓取频道 RSS 并更新数据
         run: python 更新监测.py
+      - name: 安装 yt-dlp（抓取字幕用于摘要）
+        run: pip install yt-dlp
+      - name: AI 生成中文标题与摘要
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+        run: python AI处理.py
       - name: 同步 B 站已发布视频
         run: python 同步B站.py
       - name: 提交数据变更
