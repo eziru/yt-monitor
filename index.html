@@ -98,7 +98,10 @@
   <footer>数据来源：各频道 YouTube RSS · 由 GitHub Actions 每日自动更新</footer>
 </div>
 
-<script src="data/data.js"></script>
+<script>
+  // 给数据文件加时间戳，避免浏览器沿用旧缓存
+  document.write('<script src="data/data.js?v=' + Date.now() + '"><\/script>');
+</script>
 <script>
 (function(){
   const videos = (window.VIDEOS || []).slice();
