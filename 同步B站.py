@@ -68,14 +68,12 @@ def fetch_page(pn, proxy):
         handlers.append(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
     opener = urllib.request.build_opener(*handlers)
     last = "unknown"
-    for i in range(8):
-        qs = f"mid={MID}&ps=30&pn={pn}&order=pubdate"
-        if i % 3 == 0:
+    for i in range(3):
+        qs = f"mid={MID}&ps=50&pn={pn}&order=pubdate"
+        if i == 0:
             qs += "&jsonp=jsonp"
-        elif i % 3 == 1:
-            qs += "&jsonp=jsonp&_=" + str(int(time.time() * 1000))
         else:
-            qs += "&order_avoided=true&_" + str(random.randint(1000, 9999))
+            qs += "&jsonp=jsonp&_=" + str(int(time.time() * 1000))
         url = "https://api.bilibili.com/x/space/arc/search?" + qs
         try:
             with opener.open(urllib.request.Request(url, headers=headers), timeout=20) as r:
@@ -84,18 +82,21 @@ def fetch_page(pn, proxy):
             body = e.read().decode("utf-8", "ignore")
         except Exception as e:  # noqa: BLE001
             last = str(e)
-            time.sleep(2 + random.random() * 2)
+            time.sleep(4 + random.random() * 2)
             continue
         try:
             d = json.loads(body)
         except Exception:  # noqa: BLE001
             last = body[:100]
-            time.sleep(2 + random.random() * 2)
+            time.sleep(4 + random.random() * 2)
             continue
         if d.get("code") == 0:
             return d["data"]
         last = f"{d.get('code')} {d.get('message')}"
-        time.sleep(3 + random.random() * 3)
+        if d.get("code") in (-412, -799):
+            # 已被风控/限频：立刻停止，不再连续重试，避免把冷却时间越拖越长
+            raise RuntimeError(last)
+        time.sleep(4 + random.random() * 3)
     raise RuntimeError(f"Bilibili API failed: {last}")
 
 
