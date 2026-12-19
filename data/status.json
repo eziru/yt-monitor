@@ -1,17 +1,17 @@
 {
-  "updated_at": "2026-12-19 17:05",
+  "updated_at": "2026-12-19 17:11",
   "channels": [
     {
       "id": "UCxDx8sCdfHWnOa1E_iemtFw",
       "name": "Bunker Days",
-      "count": 0,
-      "error": "RSS fetch failed: <urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1028)>"
+      "count": 12,
+      "error": null
     },
     {
       "id": "UCEwbkI91uCLJnbf9Wf67X9w",
       "name": "Headlamp Guy",
-      "count": 0,
-      "error": "RSS fetch failed: <urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1028)>"
+      "count": 15,
+      "error": null
     },
     {
       "id": "UCpgrEMx8diLrw7YNQ6r3uUw",

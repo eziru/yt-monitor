@@ -10,6 +10,8 @@ import concurrent.futures
 import datetime as dt
 import json
 import os
+import shutil
+import subprocess
 import sys
 import time
 import urllib.request
@@ -42,13 +44,28 @@ def save(name, obj):
 
 
 def fetch_rss(channel, proxy):
+    # 优先用 curl：对 TLS 断连的容错比 urllib 好很多
+    curl = shutil.which("curl")
+    if curl:
+        cmd = [curl, "-fsSL", "--retry", "3", "--retry-all-errors", "--max-time", "30", "-A", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"]
+        if proxy:
+            cmd += ["-x", proxy]
+        cmd.append(channel["rss"])
+        for attempt in range(3):
+            try:
+                r = subprocess.run(cmd, capture_output=True, timeout=45)
+                if r.returncode == 0 and r.stdout:
+                    return r.stdout
+            except Exception:  # noqa: BLE001
+                pass
+            time.sleep(1.5 + attempt * 1.5)
     handlers = []
     if proxy:
         handlers.append(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
     opener = urllib.request.build_opener(*handlers)
     req = urllib.request.Request(
         channel["rss"],
-        headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"},
+        headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "Connection": "close"},
     )
     last_err = None
     for attempt in range(5):
