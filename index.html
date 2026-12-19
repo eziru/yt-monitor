@@ -61,6 +61,15 @@
   .right{display:flex;flex-direction:column;gap:6px;align-items:flex-end;flex:0 0 auto}
   .btn{font-size:12.5px;padding:5px 10px;border-radius:8px;border:1px solid var(--line);color:var(--text);background:var(--panel2)}
   .btn:hover{border-color:var(--accent);text-decoration:none}
+  .btn.primary{background:var(--accent);color:#08121e;border-color:var(--accent);font-weight:600}
+  .modal-mask{display:none;position:fixed;inset:0;background:rgba(0,0,0,.62);z-index:50;align-items:center;justify-content:center;padding:20px}
+  .modal-mask.show{display:flex}
+  .modal{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;width:min(460px,100%);display:flex;flex-direction:column;gap:10px;max-height:90vh;overflow:auto}
+  .modal h3{margin:0;font-size:16px}
+  .modal label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted)}
+  .modal input,.modal select,.modal textarea{background:var(--panel2);border:1px solid var(--line);border-radius:8px;color:var(--text);padding:8px 10px;font-size:13px;outline:none;font-family:inherit}
+  .modal input:focus,.modal select:focus,.modal textarea:focus{border-color:var(--accent)}
+  .modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:2px}
   .ai-sum{margin-top:6px;font-size:12.5px;color:#c8d2dd}
   .ai-sum summary{cursor:pointer;color:var(--accent);font-size:12.5px}
   .ai-sum>div{margin-top:4px;padding:8px 10px;background:var(--panel2);border-radius:8px;line-height:1.6}
@@ -87,7 +96,10 @@
       <h1>海外频道搬运监测台</h1>
       <div class="sub">跟踪 YouTube 主播发布动态 · 是否下载 · 是否汉化 · 是否发布 B 站</div>
     </div>
-    <div class="sub" id="updatedAt"></div>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <div class="sub" id="updatedAt"></div>
+      <button class="btn" id="ghCfgBtn">GitHub 标记设置</button>
+    </div>
   </header>
 
   <div id="errBanner" style="display:none;background:rgba(245,166,35,.12);border:1px solid rgba(245,166,35,.45);color:#ffd28a;border-radius:10px;padding:9px 13px;margin-bottom:12px;font-size:13px"></div>
@@ -121,14 +133,67 @@
   <footer>数据来源：各频道 YouTube RSS + B 站空间公开列表 · 由 GitHub Actions 每日自动更新</footer>
 </div>
 
+<!-- 人工标记弹窗 -->
+<div class="modal-mask" id="markMask">
+  <div class="modal">
+    <h3 id="markTitle">人工标记</h3>
+    <input type="hidden" id="markId">
+    <label>B 站状态
+      <select id="markStatus">
+        <option value="未发布">未发布</option>
+        <option value="已发布">已发布</option>
+        <option value="不搬">不搬</option>
+      </select>
+    </label>
+    <label>B 站链接或 BV 号（已发布时填）
+      <input id="markLink" placeholder="https://www.bilibili.com/video/BV... 或 BV号">
+    </label>
+    <label>中文名（可选，留空不改）
+      <input id="markZh" placeholder="例如：地堡求生 01 - 爆炸">
+    </label>
+    <label>备注（可选）
+      <input id="markNote" placeholder="随便写点啥">
+    </label>
+    <div class="modal-actions">
+      <button class="btn" id="markCancel">取消</button>
+      <button class="btn primary" id="markSave">保存并同步</button>
+    </div>
+    <div class="sub" id="markMsg"></div>
+  </div>
+</div>
+
+<!-- GitHub 令牌设置弹窗 -->
+<div class="modal-mask" id="cfgMask">
+  <div class="modal">
+    <h3>GitHub 标记设置</h3>
+    <div class="sub">用于把页面上的人工标记写入仓库 <code>data/overrides.json</code>。Token 只保存在你当前浏览器本地（localStorage），不会提交到仓库。</div>
+    <div class="sub">建议生成 Fine-grained PAT：仅授权 <code>eziru/yt-monitor</code> 仓库，权限只给 <code>Contents: Read and write</code>，不用勾选其他权限。</div>
+    <label>GitHub Fine-grained Token
+      <input type="password" id="ghTokenInput" placeholder="github_pat_... 或 ghp_...">
+    </label>
+    <div class="modal-actions">
+      <button class="btn" id="ghClearBtn">清除 Token</button>
+      <button class="btn" id="ghCfgCancel">关闭</button>
+      <button class="btn primary" id="ghSaveBtn">保存 Token</button>
+    </div>
+    <div class="sub" id="cfgMsg"></div>
+  </div>
+</div>
+
 <script>
   // 给数据文件加时间戳，避免浏览器沿用旧缓存
   document.write('<script src="data/data.js?v=' + Date.now() + '"><\/script>');
 </script>
 <script>
 (function(){
-  const videos = (window.VIDEOS || []).slice();
+  const rawVideos = (window.VIDEOS || []).slice();
+  let videos = rawVideos.map(v => Object.assign({}, v));
   const channels = (window.CHANNELS || []);
+  let overrides = Object.assign({}, window.OVERRIDES || {});
+  function applyOverrides(){
+    videos = rawVideos.map(v => Object.assign({}, v, overrides[v.id] || {}));
+  }
+  applyOverrides();
   const STATUSES = ["全部","成片完成","预览完成","仅下载","未处理","已发布","短片"];
   let filterStatus = "全部";
   let filterChannel = "";
@@ -301,6 +366,7 @@
         <div class="right">
           <a class="btn" href="https://www.youtube.com/watch?v=${esc(v.id)}" target="_blank" rel="noopener">打开 YouTube</a>
           ${v["B站链接"] ? `<a class="btn" href="${esc(v["B站链接"])}" target="_blank" rel="noopener">打开 B 站</a>` : ""}
+          <button class="btn mark-btn" data-id="${esc(v.id)}">人工标记</button>
         </div>
       </div>`;
     }).join("");
@@ -329,22 +395,45 @@
   }
 
   function getPublished(){
-    let arr = window.BILI_VIDEOS || [];
-    if (!arr.length) {
-      arr = videos.filter(v => v["B站"] === "已发布").map(v => ({
-        bvid: v["B站BV"],
-        title: v["B站标题"] || v["中文名"] || v.title,
+    const base = (window.BILI_VIDEOS || []).map(b => Object.assign({}, b));
+    const byYt = {};
+    base.forEach(b => { if (b.youtube_id) byYt[b.youtube_id] = b; });
+    base.forEach(b => {
+      if (!b.youtube_id) return;
+      const o = overrides[b.youtube_id];
+      if (!o) return;
+      if (o["B站链接"]) { b.link = o["B站链接"]; const m = /BV[0-9A-Za-z]{10}/.exec(o["B站链接"]); if (m) b.bvid = m[0]; }
+      if (o["B站标题"]) b.title = o["B站标题"];
+      if (o["B站发布"]) b.published = o["B站发布"];
+      if (o["B站播放"] != null) b.play = o["B站播放"];
+    });
+    let arr = base.filter(b => {
+      if (!b.youtube_id) return true;
+      const v = videos.find(x => x.id === b.youtube_id);
+      return !v || v["B站"] === "已发布";
+    });
+    videos.forEach(v => {
+      if (v["B站"] !== "已发布") return;
+      if (byYt[v.id]) return;
+      const link = v["B站链接"] || "";
+      const m = /BV[0-9A-Za-z]{10}/.exec(link) || /BV[0-9A-Za-z]{10}/.exec(v["B站BV"] || "");
+      const bvid = v["B站BV"] || (m ? m[0] : "");
+      if (!link && !bvid) return;
+      arr.push({
+        bvid: bvid,
+        title: v["B站标题"] || v["中文名"] || v["AI中文名"] || v.title,
         published: v["B站发布"] || "",
         length: v.duration != null ? Math.round(v.duration) : null,
         play: v["B站播放"],
-        link: v["B站链接"],
+        link: link || ("https://www.bilibili.com/video/" + bvid),
         pic: "",
         youtube_id: v.id,
         "中文名": v["中文名"] || v["AI中文名"] || "",
         "原片标题": v.title,
         thumbnail: v.thumbnail || ""
-      }));
-    }
+      });
+    });
+    arr.sort((a, b) => (b.published || "").localeCompare(a.published || ""));
     return arr;
   }
 
@@ -382,7 +471,121 @@
     }).join("") + `</div>`;
   }
 
-  renderStats(); renderChannels(); renderSeg(); renderList(); renderUnmatched();
+  // ---------- 人工标记（写入 GitHub data/overrides.json） ----------
+  const GH = { owner: "eziru", repo: "yt-monitor", branch: "main" };
+  function getToken(){ try { return localStorage.getItem("ytMonitorGhToken") || ""; } catch(e){ return ""; } }
+  function setToken(v){ try { if (v) localStorage.setItem("ytMonitorGhToken", v); else localStorage.removeItem("ytMonitorGhToken"); } catch(e){} }
+  function ghHeaders(token){ return { "Authorization": "Bearer " + token, "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" }; }
+  function b64EncodeUnicode(str){ const bytes = new TextEncoder().encode(str); let bin = ""; bytes.forEach(b => { bin += String.fromCharCode(b); }); return btoa(bin); }
+  function b64DecodeUnicode(b64){ const bin = atob((b64 || "").replace(/\s/g, "")); const bytes = Uint8Array.from(bin, c => c.charCodeAt(0)); return new TextDecoder().decode(bytes); }
+  function openMark(id){
+    const v = videos.find(x => x.id === id); if (!v) return;
+    $("#markId").value = id;
+    $("#markTitle").textContent = "人工标记：" + (v["中文名"] || v["AI中文名"] || v.title || id).slice(0, 42);
+    const st = (v["B站"] === "已发布" || v["B站"] === "不搬") ? v["B站"] : "未发布";
+    $("#markStatus").value = st;
+    $("#markLink").value = v["B站链接"] || v["B站BV"] || "";
+    $("#markZh").value = v["中文名"] || "";
+    $("#markNote").value = v["备注"] || "";
+    $("#markMsg").textContent = getToken() ? "" : "尚未配置 GitHub Token，保存前请先点右上角“GitHub 标记设置”填写。";
+    $("#markMask").classList.add("show");
+  }
+  function closeMark(){ $("#markMask").classList.remove("show"); }
+  async function saveOverrideToGithub(id, entry, label){
+    const token = getToken();
+    if (!token) throw new Error("请先点击右上角“GitHub 标记设置”填写 Token");
+    const api = "https://api.github.com/repos/" + GH.owner + "/" + GH.repo + "/contents/data/overrides.json";
+    const g = await fetch(api + "?ref=" + encodeURIComponent(GH.branch) + "&t=" + Date.now(), { headers: ghHeaders(token), cache: "no-store" });
+    let data = {}, sha = "";
+    if (g.ok) {
+      const j = await g.json();
+      sha = j.sha || "";
+      try { data = JSON.parse(b64DecodeUnicode(j.content || "")) || {}; } catch(e){ data = {}; }
+    } else if (g.status !== 404) {
+      throw new Error("读取 overrides.json 失败：" + g.status + " " + (await g.text()).slice(0, 140));
+    }
+    data[id] = Object.assign({}, data[id] || {}, entry);
+    const body = { message: "人工标记: " + (label || id), content: b64EncodeUnicode(JSON.stringify(data, null, 2) + "\n"), branch: GH.branch };
+    if (sha) body.sha = sha;
+    const r = await fetch(api, { method: "PUT", headers: Object.assign(ghHeaders(token), { "Content-Type": "application/json" }), body: JSON.stringify(body) });
+    if (!r.ok) throw new Error("保存失败：" + r.status + " " + (await r.text()).slice(0, 160));
+    return data;
+  }
+  document.addEventListener("click", e => {
+    const btn = e.target.closest ? e.target.closest(".mark-btn") : null;
+    if (btn) openMark(btn.getAttribute("data-id"));
+  });
+  $("#markCancel").addEventListener("click", closeMark);
+  $("#markSave").addEventListener("click", async () => {
+    const id = $("#markId").value;
+    const v = videos.find(x => x.id === id);
+    const status = $("#markStatus").value;
+    const raw = $("#markLink").value.trim();
+    const zh = $("#markZh").value.trim();
+    const note = $("#markNote").value.trim();
+    const entry = {};
+    if (status === "已发布") {
+      const m = /BV[0-9A-Za-z]{10}/.exec(raw);
+      const bv = m ? m[0] : "";
+      let link = raw;
+      if (bv && !/^https?:\/\//i.test(raw)) link = "https://www.bilibili.com/video/" + bv;
+      if (!link && !bv) { $("#markMsg").textContent = "标记为已发布时请填写 B 站链接或 BV 号"; return; }
+      entry["B站"] = "已发布";
+      entry["B站链接"] = link;
+      if (bv) entry["B站BV"] = bv;
+    } else if (status === "不搬") {
+      entry["B站"] = "不搬"; entry["B站链接"] = ""; entry["B站BV"] = "";
+    } else {
+      entry["B站"] = "未发布"; entry["B站链接"] = ""; entry["B站BV"] = "";
+    }
+    entry["中文名"] = zh;
+    entry["备注"] = note;
+    entry["人工标记"] = true;
+    entry["人工标记时间"] = new Date().toLocaleString("zh-CN", { hour12: false });
+    $("#markSave").disabled = true; $("#markMsg").textContent = "正在提交到 GitHub…";
+    try {
+      const data = await saveOverrideToGithub(id, entry, v ? (v["中文名"] || v["AI中文名"] || v.title) : id);
+      overrides = data;
+      applyOverrides();
+      renderStats(); renderChannels(); renderSeg(); renderList(); renderUnmatched();
+      closeMark();
+    } catch (err) {
+      $("#markMsg").textContent = "保存失败：" + (err && err.message ? err.message : err);
+    } finally {
+      $("#markSave").disabled = false;
+    }
+  });
+  $("#ghCfgBtn").addEventListener("click", () => {
+    const t = getToken();
+    $("#ghTokenInput").value = t;
+    $("#cfgMsg").textContent = t ? "当前已配置 Token（仅存在本浏览器 localStorage）" : "当前未配置 Token";
+    $("#cfgMask").classList.add("show");
+  });
+  $("#ghCfgCancel").addEventListener("click", () => $("#cfgMask").classList.remove("show"));
+  $("#ghSaveBtn").addEventListener("click", () => {
+    const t = $("#ghTokenInput").value.trim();
+    setToken(t);
+    $("#cfgMsg").textContent = t ? "Token 已保存到本浏览器" : "Token 已清空";
+  });
+  $("#ghClearBtn").addEventListener("click", () => { setToken(""); $("#ghTokenInput").value = ""; $("#cfgMsg").textContent = "Token 已清除"; });
+  ["markMask", "cfgMask"].forEach(mid => {
+    $("#" + mid).addEventListener("click", e => {
+      if (e.target.id === mid) { if (mid === "markMask") closeMark(); else $("#cfgMask").classList.remove("show"); }
+    });
+  });
+
+  async function init(){
+    try {
+      const r = await fetch("data/overrides.json?t=" + Date.now(), { cache: "no-store" });
+      if (r.ok) {
+        const o = await r.json();
+        if (o && typeof o === "object" && !Array.isArray(o)) overrides = o;
+      }
+    } catch (e) {}
+    applyOverrides();
+    renderStats(); renderChannels(); renderSeg(); renderList(); renderUnmatched();
+  }
+  init();
 })();
 </script>
 </body>

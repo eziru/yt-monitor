@@ -240,8 +240,14 @@ def match(videos, bili_videos, manual):
     assigned_v = set()   # youtube video ids already paired
     pairs = []
 
+    overrides = load("overrides.json", {})
+
     def apply_pair(b, v):
         if b["bvid"] in assigned_b or v["id"] in assigned_v:
+            return False
+        # 页面人工标记优先级最高，自动匹配不覆盖
+        ov = overrides.get(v["id"]) if isinstance(overrides, dict) else None
+        if ov and "B站" in ov:
             return False
         # 人工特殊状态不覆盖
         if v.get("B站") == "不搬":
@@ -331,6 +337,14 @@ def match(videos, bili_videos, manual):
         else:
             unmatched.append(item)
 
+    manual_bvs = set()
+    if isinstance(overrides, dict):
+        for ov in overrides.values():
+            if isinstance(ov, dict) and ov.get("B站") == "已发布" and ov.get("B站BV"):
+                manual_bvs.add(ov["B站BV"])
+    if manual_bvs:
+        unmatched = [u for u in unmatched if u["bvid"] not in manual_bvs]
+        ambiguous = [a for a in ambiguous if a["bvid"] not in manual_bvs]
     return len(pairs), unmatched, ambiguous
 
 

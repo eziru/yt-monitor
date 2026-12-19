@@ -88,12 +88,32 @@ python 更新监测.py --proxy http://127.0.0.1:7892
 | `auto_summary` | `true` | 仅对 `状态=未处理` 且最近 `summary_days` 天内发布的视频生成摘要 |
 | `summary_batch` | `3` | 每次最多生成 3 条摘要，控制成本 |
 | `summary_days` | `14` | “新发布”的时间窗口（天） |
-| `summary_max_chars` | `20000` | 送给模型的字幕最大字符数 |
+| `summary_max_chars` | `20000` | 送给模型的 RSS 视频简介最大字符数 |
+| `timeout` | `90` | 单次调用 DeepSeek 的超时时间（秒） |
 
 - 摘要只依据视频标题和频道 RSS 提供的简介生成，不抓取字幕，速度更快也不怕反爬。
 - 已有 `AI中文名` / `AI摘要` 的视频不会重复调用 API；人工填写的 `中文名` 永远优先于 AI 标题。
 - 页面上 AI 中文标题会标注“AI 中文名”，摘要可点开查看。
 - 筛选栏里有“已发布”标签，点击即可集中查看 B 站已发布作品（B 站标题、发布时间、时长、播放、对应原片、直达链接），数据来自 `data/bili.json`。
+
+## 页面人工标记（GitHub 写入）
+
+页面右上角「GitHub 标记设置」里填一个 Fine-grained PAT 后，每张视频卡片右侧的「人工标记」按钮可以设置：
+
+- B 站状态：`已发布` / `不搬` / `未发布`
+- B 站链接或 BV 号（标记已发布时填）
+- 中文名、备注
+
+保存后页面会通过 GitHub API 把人工标记写入仓库 `data/overrides.json` 并自动 commit；脚本导出的数据和页面均以人工标记为最高优先级，自动匹配/自动抓取不会覆盖。Token 只存在你当前浏览器的 localStorage 里，不会进仓库。
+
+### 生成 Token（只需一次）
+
+1. GitHub 右上角头像 → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new token
+2. Resource owner 选 `eziru`；Repository access 选 **Only select repositories** → 只勾 `eziru/yt-monitor`
+3. Permissions → Repository permissions → **Contents: Read and write**（其余保持 No access）
+4. 生成后复制 `github_pat_...`，到监测台页面点「GitHub 标记设置」粘贴保存
+
+注意：这个 Token 相当于该仓库的写入权限，只保存在你本机浏览器；如果泄露可在 GitHub 里随时撤销重生成。
 
 ## 部署到 GitHub Pages
 
