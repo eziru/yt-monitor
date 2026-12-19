@@ -95,14 +95,6 @@
   <div class="stats" id="stats"></div>
   <div class="channels" id="channels"></div>
 
-  <div id="publishedWrap" style="display:none;margin-bottom:20px">
-    <div style="display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:8px">
-      <h2 style="font-size:17px;margin:0">我已发布的 B 站视频 <span class="sub" id="pubCount" style="font-weight:400;margin-left:6px"></span></h2>
-      <span class="sub" id="pubMeta"></span>
-    </div>
-    <div class="pub-grid" id="pubList"></div>
-  </div>
-
   <div class="toolbar">
     <div class="seg" id="statusSeg"></div>
     <select id="chSel" style="background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--text);padding:7px 10px;outline:none"></select>
@@ -137,7 +129,7 @@
 (function(){
   const videos = (window.VIDEOS || []).slice();
   const channels = (window.CHANNELS || []);
-  const STATUSES = ["全部","成片完成","预览完成","仅下载","未处理","短片"];
+  const STATUSES = ["全部","成片完成","预览完成","仅下载","未处理","已发布","短片"];
   let filterStatus = "全部";
   let filterChannel = "";
   let keyword = "";
@@ -265,6 +257,7 @@
   }
 
   function renderList(){
+    if (filterStatus === "已发布") { renderPublishedList(); return; }
     let vs = visible();
     if (sortBy === "todo") {
       vs = vs.slice().sort((a,b) => (a["状态"]==="未处理"?0:1) - (b["状态"]==="未处理"?0:1) || (b.published||"").localeCompare(a.published||""));
@@ -335,7 +328,7 @@
     }).join("");
   }
 
-  function renderPublished(){
+  function getPublished(){
     let arr = window.BILI_VIDEOS || [];
     if (!arr.length) {
       arr = videos.filter(v => v["B站"] === "已发布").map(v => ({
@@ -352,12 +345,19 @@
         thumbnail: v.thumbnail || ""
       }));
     }
-    if (!arr.length) return;
-    $("#publishedWrap").style.display = "block";
-    const totalPlay = arr.reduce((a, b) => a + (b.play || 0), 0);
-    $("#pubCount").textContent = `共 ${arr.length} 条`;
-    $("#pubMeta").textContent = `B 站总播放 ${fmtViews(totalPlay)}`;
-    $("#pubList").innerHTML = arr.map(b => {
+    return arr;
+  }
+
+  function renderPublishedList(){
+    const kw = keyword.trim().toLowerCase();
+    let arr = getPublished();
+    if (kw) {
+      arr = arr.filter(b => [b.title, b["中文名"], b["原片标题"], b.bvid, b.youtube_id].join(" ").toLowerCase().includes(kw));
+    }
+    $("#count").textContent = `已发布 ${arr.length} 条`;
+    $("#moreBtn").style.display = "none";
+    if (!arr.length) { $("#list").innerHTML = `<div class="empty">没有符合条件的已发布视频</div>`; return; }
+    $("#list").innerHTML = `<div class="pub-grid">` + arr.map(b => {
       const thumb = b.pic || b.thumbnail || "";
       const link = b.link || ("https://www.bilibili.com/video/" + (b.bvid || ""));
       const match = b.youtube_id
@@ -379,10 +379,10 @@
           </div>
         </div>
       </div>`;
-    }).join("");
+    }).join("") + `</div>`;
   }
 
-  renderStats(); renderChannels(); renderPublished(); renderSeg(); renderList(); renderUnmatched();
+  renderStats(); renderChannels(); renderSeg(); renderList(); renderUnmatched();
 })();
 </script>
 </body>
