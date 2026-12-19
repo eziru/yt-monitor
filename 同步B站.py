@@ -45,14 +45,9 @@ def save(name, obj):
         f.write("\n")
 
 
-def write_data_js(channels, videos, bili_unmatched):
-    status = load("status.json", {})
-    with open(os.path.join(DATA, "data.js"), "w", encoding="utf-8") as f:
-        f.write("window.CHANNELS = " + json.dumps(channels, ensure_ascii=False) + ";\n")
-        f.write("window.VIDEOS = " + json.dumps(videos, ensure_ascii=False) + ";\n")
-        f.write("window.BILI_UNMATCHED = " + json.dumps(bili_unmatched, ensure_ascii=False) + ";\n")
-        f.write("window.STATUS = " + json.dumps(status, ensure_ascii=False) + ";\n")
-        f.write('window.UPDATED_AT = "' + dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).strftime("%Y-%m-%d %H:%M") + '";\n')
+def write_data_js(channels, videos, bili_unmatched=None):
+    from 数据导出 import write_data_js as _write
+    _write(channels, videos)
 
 
 def fetch_page(pn, proxy):
@@ -147,6 +142,7 @@ def fetch_bili(proxy):
                 "play": v.get("play"),
                 "comment": v.get("comment"),
                 "desc": (v.get("description") or "")[:200],
+                "pic": v.get("pic") or "",
                 "link": f"https://www.bilibili.com/video/{v.get('bvid')}",
             }
         )

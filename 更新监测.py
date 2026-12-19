@@ -161,15 +161,8 @@ def fetch_channel(ch, proxy):
 
 
 def write_data_js(channels, videos):
-    bili = load("bili.json", {})
-    unm = list(bili.get("unmatched") or []) + list(bili.get("ambiguous") or [])
-    status = load("status.json", {})
-    with open(os.path.join(DATA, "data.js"), "w", encoding="utf-8") as f:
-        f.write("window.CHANNELS = " + json.dumps(channels, ensure_ascii=False) + ";\n")
-        f.write("window.VIDEOS = " + json.dumps(videos, ensure_ascii=False) + ";\n")
-        f.write("window.BILI_UNMATCHED = " + json.dumps(unm, ensure_ascii=False) + ";\n")
-        f.write("window.STATUS = " + json.dumps(status, ensure_ascii=False) + ";\n")
-        f.write('window.UPDATED_AT = "' + dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).strftime("%Y-%m-%d %H:%M") + '";\n')
+    from 数据导出 import write_data_js as _write
+    _write(channels, videos)
 
 
 def main():
