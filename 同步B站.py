@@ -1,14 +1,15 @@
 # -*- coding: utf-8 -*-
-"""同步 B 站账号已发布视频，按时长与台账自动匹配。
+"""同步 B 站账号已发布视频，并与台账自动匹配。
 
-用法：
-  python 同步B站.py
-  python 同步B站.py --proxy http://127.0.0.1:7892
+匹配采用多信号打分（不再只看标题或单一严格时长）：
+  时长 62% + 标题/简介相似度 28% + 发布时间窗口 10%
+  · 时长误差 <=2s 为满分；<=5s / <=15s / <=12% 依次递减（可容忍剪掉片头广告等小改动）
+  · 标题改过也没关系：会同时和「中文名 / 原英文标题 / 本地目录」做相似度，并检查集数编号
+  · B 站发布时间必须不早于 YouTube 原片发布时间
+  · 一对一贪心分配；分数不够或撞车时放进“待确认”，给出候选建议，不擅自标记
 
-匹配规则：
-  1. 时长误差 <= 2 秒（B 站取整误差一般 0~1 秒）
-  2. B 站发布时间不早于 YouTube 原片发布时间
-  3. 同时命中多条时按标题相似度消歧，仍不确定的放进“待确认”，不擅自标记
+人工兜底：
+  data/manual_match.json  {"BV1xxxxxxxxx": "YouTube视频ID"}  强制指定匹配，优先级最高
 """
 import argparse
 import datetime as dt
@@ -32,7 +33,10 @@ def load(name, default):
     p = os.path.join(DATA, name)
     if not os.path.exists(p):
         return default
-    return json.load(open(p, encoding="utf-8"))
+    try:
+        return json.load(open(p, encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return default
 
 
 def save(name, obj):
@@ -42,10 +46,12 @@ def save(name, obj):
 
 
 def write_data_js(channels, videos, bili_unmatched):
+    status = load("status.json", {})
     with open(os.path.join(DATA, "data.js"), "w", encoding="utf-8") as f:
         f.write("window.CHANNELS = " + json.dumps(channels, ensure_ascii=False) + ";\n")
         f.write("window.VIDEOS = " + json.dumps(videos, ensure_ascii=False) + ";\n")
         f.write("window.BILI_UNMATCHED = " + json.dumps(bili_unmatched, ensure_ascii=False) + ";\n")
+        f.write("window.STATUS = " + json.dumps(status, ensure_ascii=False) + ";\n")
         f.write('window.UPDATED_AT = "' + dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).strftime("%Y-%m-%d %H:%M") + '";\n')
 
 
@@ -89,7 +95,6 @@ def fetch_page(pn, proxy):
         if d.get("code") == 0:
             return d["data"]
         last = f"{d.get('code')} {d.get('message')}"
-        # 风控/限频：等待后重试
         time.sleep(3 + random.random() * 3)
     raise RuntimeError(f"Bilibili API failed: {last}")
 
@@ -147,81 +152,189 @@ def fetch_bili(proxy):
     return out
 
 
-def title_score(bili_title, v):
-    names = [v.get("中文名") or "", v.get("title") or ""]
+# ---------------- 匹配打分 ----------------
+
+def norm(s):
+    s = (s or "").lower()
+    return re.sub(r"[\s\-_—–:：,，.。!！?？|/\\()（）\[\]【】\"'“”‘’·~]+", "", s)
+
+
+def ep_nums(s):
+    nums = set()
+    for m in re.finditer(r"(?:第\s*(\d+)\s*[集期话])|(?:ep?\.?\s*(\d+))|(?:\d{1,3})", s or "", re.I):
+        for g in m.groups():
+            if g and int(g) <= 500:
+                nums.add(int(g))
+    return nums
+
+
+def text_score(bili_title, v):
+    names = [v.get("中文名"), v.get("title"), v.get("本地目录")]
+    a = norm(bili_title)
+    if not a:
+        return 0.0
     best = 0.0
-    bt = bili_title.lower()
     for n in names:
-        if not n:
+        b = norm(n)
+        if not b:
             continue
-        nl = n.lower()
-        score = difflib.SequenceMatcher(None, bt, nl).ratio()
-        # 集数/编号相同加权
-        nums_b = re.findall(r"\d+", bt)
-        nums_n = re.findall(r"\d+", nl)
-        if nums_b and nums_n and set(nums_b) & set(nums_n):
-            score += 0.12
-        best = max(best, score)
+        r = difflib.SequenceMatcher(None, a, b).ratio()
+        if b in a or a in b:
+            r = max(r, 0.85)
+        na, nb = ep_nums(bili_title), ep_nums(n)
+        if na and nb:
+            if na & nb:
+                r = min(1.0, r + 0.12)
+            else:
+                r = max(0.0, r - 0.10)
+        best = max(best, r)
     return best
 
 
-def match(videos, bili_videos):
+def dur_score(dur_yt, dur_bili):
+    diff = abs(int(dur_yt) - int(dur_bili))
+    if diff <= 2:
+        return 1.0, diff
+    if diff <= 5:
+        return 0.85, diff
+    if diff <= 15:
+        return 0.55, diff
+    ratio = diff / max(int(dur_yt), 1)
+    if ratio <= 0.12:
+        return 0.35, diff
+    return None, diff
+
+
+def date_gap_days(yt_date, bili_date):
+    try:
+        a = dt.date.fromisoformat((yt_date or "")[:10])
+        b = dt.date.fromisoformat((bili_date or "")[:10])
+    except Exception:  # noqa: BLE001
+        return None
+    return (b - a).days
+
+
+def score_pair(b, v):
+    ds, diff = dur_score(v.get("duration"), b.get("length"))
+    if ds is None:
+        return None
+    gap = date_gap_days(v.get("published"), b.get("published"))
+    if gap is not None and gap < 0:
+        return None  # B 站发布时间不可能早于原片
+    if gap is None:
+        ts = 0.5
+    elif gap <= 14:
+        ts = 1.0
+    elif gap <= 60:
+        ts = 0.75
+    elif gap <= 180:
+        ts = 0.5
+    else:
+        ts = 0.25
+    xs = text_score(b["title"], v)
+    total = 0.62 * ds + 0.28 * xs + 0.10 * ts
+    return round(total, 4), ds, xs, diff, gap
+
+
+def match(videos, bili_videos, manual):
     long_vids = [v for v in videos if v.get("状态") != "短片" and v.get("duration")]
-    used_bvids = {v.get("B站BV") for v in videos if v.get("B站BV")}
+    by_id = {v["id"]: v for v in videos}
+    bili_by_bv = {b["bvid"]: b for b in bili_videos}
+    assigned_v = set()   # youtube video ids already paired
+    pairs = []
+
+    def apply_pair(b, v):
+        if b["bvid"] in assigned_b or v["id"] in assigned_v:
+            return False
+        # 人工特殊状态不覆盖
+        if v.get("B站") == "不搬":
+            return False
+        v["B站"] = "已发布"
+        v["B站链接"] = b["link"]
+        v["B站BV"] = b["bvid"]
+        v["B站标题"] = b["title"]
+        v["B站播放"] = b["play"]
+        v["B站发布"] = b["published"]
+        v.pop("B站待确认", None)
+        assigned_b.add(b["bvid"])
+        assigned_v.add(v["id"])
+        pairs.append((b["bvid"], v["id"]))
+        return True
+
+    assigned_b = set()
+
+    # 1) 人工强制映射（最高优先级）
+    for bvid, vid in (manual or {}).items():
+        if bvid in bili_by_bv and vid in by_id:
+            apply_pair(bili_by_bv[bvid], by_id[vid])
+
+    # 2) 上一次已确认的 BV 映射作为锚点，避免每日波动
+    for b in sorted(bili_videos, key=lambda x: x["created"]):
+        if b["bvid"] in assigned_b:
+            continue
+        for v in long_vids:
+            if v.get("B站BV") == b["bvid"] and v["id"] not in assigned_v:
+                if apply_pair(b, v):
+                    break
+
+    # 3) 多信号打分 + 全局贪心
+    scored = []
+    for b in bili_videos:
+        if b["bvid"] in assigned_b:
+            continue
+        for v in long_vids:
+            if v["id"] in assigned_v:
+                continue
+            sc = score_pair(b, v)
+            if sc is None:
+                continue
+            total, ds, xs, diff, gap = sc
+            scored.append((total, ds, b["bvid"], v["id"]))
+    scored.sort(key=lambda x: x[0], reverse=True)
+
+    # 先记录每个 bvid 的候选分数，供待确认时展示
+    cand_map = {}
+    for total, ds, bvid, vid in scored:
+        cand_map.setdefault(bvid, []).append((total, vid))
+
+    for total, ds, bvid, vid in scored:
+        if bvid in assigned_b or vid in assigned_v:
+            continue
+        # 检查该 b 是否还有其它强竞争候选，避免抢错
+        rivals = [c for c in cand_map.get(bvid, []) if c[1] not in assigned_v and c[1] != vid]
+        best_rival = rivals[0][0] if rivals else 0
+        confident = total >= 0.74 and (total - best_rival >= 0.06 or ds >= 1.0 and total >= 0.78)
+        if not confident:
+            continue
+        apply_pair(bili_by_bv[bvid], by_id[vid])
+
+    # 4) 未匹配 / 待确认
     unmatched = []
     ambiguous = []
-    matched = 0
-
-    for b in sorted(bili_videos, key=lambda x: x["created"]):
-        if b["length"] is None:
-            unmatched.append(b)
+    for b in bili_videos:
+        if b["bvid"] in assigned_b:
             continue
-        cands = []
-        for v in long_vids:
-            if abs(int(v["duration"]) - int(b["length"])) > 2:
-                continue
-            if v.get("published") and b["published"] and b["published"] < v["published"]:
-                continue
-            if v.get("状态") == "未处理":
-                # 未汉化的原片也有时长接近的可能，但如果已经匹配过别的 B 站视频就跳过
-                if v.get("B站BV") and v.get("B站BV") != b["bvid"]:
-                    continue
-            cands.append((title_score(b["title"], v), v))
-        if not cands:
-            unmatched.append(b)
-            continue
-        if len(cands) == 1:
-            chosen = cands[0][1]
+        sug = sorted([c for c in cand_map.get(b["bvid"], []) if c[1] not in assigned_v], key=lambda x: x[0], reverse=True)
+        suggestions = []
+        for total, vid in sug[:3]:
+            v = by_id[vid]
+            suggestions.append(
+                {
+                    "id": vid,
+                    "中文名": v.get("中文名") or v.get("title"),
+                    "published": v.get("published"),
+                    "时长": v.get("duration"),
+                    "score": round(total * 100),
+                }
+            )
+        item = dict(b)
+        item["suggestions"] = suggestions
+        if suggestions:
+            ambiguous.append(item)
         else:
-            cands.sort(key=lambda x: x[0], reverse=True)
-            if cands[0][0] - cands[1][0] >= 0.08 and cands[0][0] >= 0.45:
-                chosen = cands[0][1]
-            elif cands[0][0] == cands[1][0] == 0:
-                # 多个同长度且都没标题信息：如果有且只有一个已有同 BV 的，用它
-                same = [c for c in cands if c[1].get("B站BV") == b["bvid"]]
-                if len(same) == 1:
-                    chosen = same[0][1]
-                else:
-                    ambiguous.append({"bili": b, "candidates": [{"id": c[1]["id"], "中文名": c[1].get("中文名", ""), "published": c[1].get("published"), "时长": c[1].get("duration")} for c in cands]})
-                    continue
-            else:
-                chosen = None
-                ambiguous.append({"bili": b, "candidates": [{"id": c[1]["id"], "中文名": c[1].get("中文名", ""), "published": c[1].get("published"), "时长": c[1].get("duration")} for c in cands]})
-        if chosen is None:
-            continue
-        if chosen.get("B站") == "不搬" or chosen.get("手动匹配"):
-            matched += 1
-            continue
-        chosen["B站"] = "已发布"
-        chosen["B站链接"] = b["link"]
-        chosen["B站BV"] = b["bvid"]
-        chosen["B站标题"] = b["title"]
-        chosen["B站播放"] = b["play"]
-        chosen["B站发布"] = b["published"]
-        used_bvids.add(b["bvid"])
-        matched += 1
+            unmatched.append(item)
 
-    return matched, unmatched, ambiguous
+    return len(pairs), unmatched, ambiguous
 
 
 def main():
@@ -231,16 +344,16 @@ def main():
 
     channels = load("channels.json", [])
     videos = load("videos.json", [])
+    manual = load("manual_match.json", {})
     try:
         bili_videos = fetch_bili(args.proxy)
     except Exception as e:  # noqa: BLE001
         print("BILIBILI SYNC SKIPPED:", e, file=sys.stderr)
-        # 失败时不覆盖已有数据，保留上次结果
         old = load("bili.json", {"unmatched": [], "ambiguous": []})
         write_data_js(channels, videos, old.get("unmatched", []) + old.get("ambiguous", []))
         return 0
 
-    matched, unmatched, ambiguous = match(videos, bili_videos)
+    matched, unmatched, ambiguous = match(videos, bili_videos, manual)
     save("videos.json", videos)
     save(
         "bili.json",
@@ -253,12 +366,11 @@ def main():
             "ambiguous": ambiguous,
         },
     )
-    write_data_js(channels, videos, unmatched + [a["bili"] for a in ambiguous])
+    write_data_js(channels, videos, unmatched + ambiguous)
     print(f"BILIBILI: total={len(bili_videos)} matched={matched} unmatched={len(unmatched)} ambiguous={len(ambiguous)}")
-    for u in unmatched:
-        print("  UNMATCHED:", u["bvid"], u["length"], u["published"], u["title"])
-    for a in ambiguous:
-        print("  AMBIGUOUS:", a["bili"]["bvid"], a["bili"]["title"], "->", [c["id"] for c in a["candidates"]])
+    for u in unmatched + ambiguous:
+        sug = ", ".join(f"{s['中文名']}({s['score']}%)" for s in u.get("suggestions", []))
+        print(f"  PENDING: {u['bvid']} {u['length']}s {u['published']} {u['title']} | 建议: {sug or '无'}")
     return 0
 
 

@@ -4,9 +4,9 @@
 用法：
   python 更新监测.py                       # 直接联网（GitHub Actions 用）
   python 更新监测.py --proxy http://127.0.0.1:7892   # 本地走代理
-  python 更新监测.py --update-details      # 用 yt-dlp 补全新条目的时长（需要本机装 yt-dlp）
 """
 import argparse
+import concurrent.futures
 import datetime as dt
 import json
 import os
@@ -27,7 +27,10 @@ def load(name, default):
     p = os.path.join(DATA, name)
     if not os.path.exists(p):
         return default
-    return json.load(open(p, encoding="utf-8"))
+    try:
+        return json.load(open(p, encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return default
 
 
 def save(name, obj):
@@ -53,7 +56,7 @@ def fetch_rss(channel, proxy):
                 return r.read()
         except Exception as e:  # noqa: BLE001
             last_err = e
-    raise RuntimeError(f"RSS fetch failed for {channel['name']}: {last_err}")
+    raise RuntimeError(f"RSS fetch failed: {last_err}")
 
 
 def parse_rss(xml_bytes):
@@ -61,18 +64,16 @@ def parse_rss(xml_bytes):
     out = []
     for e in root.findall("a:entry", NS):
         vid = e.find("yt:videoId", NS).text
-        title = e.find("a:title", NS).text or ""
+        title = (e.find("a:title", NS).text or "").strip()
         published = (e.find("a:published", NS).text or "")[:10]
-        thumb = ""
         m = e.find("media:group/media:thumbnail", NS)
-        if m is not None:
-            thumb = m.get("url", "")
+        thumb = m.get("url", "") if m is not None else ""
         stats = e.find("media:group/media:community/media:statistics", NS)
         views = int(stats.get("views")) if stats is not None and stats.get("views") else None
         out.append(
             {
                 "id": vid,
-                "title": title.strip(),
+                "title": title,
                 "published": published,
                 "thumbnail": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg",
                 "views": views,
@@ -81,23 +82,49 @@ def parse_rss(xml_bytes):
     return out
 
 
+def fetch_channel(ch, proxy):
+    try:
+        entries = parse_rss(fetch_rss(ch, proxy))
+        return ch, entries, None
+    except Exception as e:  # noqa: BLE001
+        return ch, [], str(e)
+
+
+def write_data_js(channels, videos):
+    bili = load("bili.json", {})
+    unm = list(bili.get("unmatched") or []) + list(bili.get("ambiguous") or [])
+    status = load("status.json", {})
+    with open(os.path.join(DATA, "data.js"), "w", encoding="utf-8") as f:
+        f.write("window.CHANNELS = " + json.dumps(channels, ensure_ascii=False) + ";\n")
+        f.write("window.VIDEOS = " + json.dumps(videos, ensure_ascii=False) + ";\n")
+        f.write("window.BILI_UNMATCHED = " + json.dumps(unm, ensure_ascii=False) + ";\n")
+        f.write("window.STATUS = " + json.dumps(status, ensure_ascii=False) + ";\n")
+        f.write('window.UPDATED_AT = "' + dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).strftime("%Y-%m-%d %H:%M") + '";\n')
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--proxy", default=os.environ.get("YT_PROXY", ""))
-    ap.add_argument("--update-details", action="store_true")
     args = ap.parse_args()
 
     channels = load("channels.json", [])
     videos = load("videos.json", [])
     by_id = {v["id"]: v for v in videos}
-
+    now = dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).strftime("%Y-%m-%d %H:%M")
+    status = {"updated_at": now, "channels": []}
     new_ids = []
-    for ch in channels:
-        try:
-            entries = parse_rss(fetch_rss(ch, args.proxy))
-        except Exception as e:  # noqa: BLE001
-            print("ERROR", e, file=sys.stderr)
+
+    # 多频道并行抓取（50+ 频道也不会串行超时），单频道失败不影响其它频道
+    workers = min(8, max(1, len(channels)))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
+        results = list(ex.map(lambda ch: fetch_channel(ch, args.proxy), channels))
+
+    for ch, entries, err in results:
+        if err:
+            print(f"ERROR {ch['name']}: {err}", file=sys.stderr)
+            status["channels"].append({"id": ch["id"], "name": ch["name"], "count": 0, "error": err})
             continue
+        status["channels"].append({"id": ch["id"], "name": ch["name"], "count": len(entries), "error": None})
         for ent in entries:
             v = by_id.get(ent["id"])
             if v is None:
@@ -132,16 +159,10 @@ def main():
                 v.setdefault("channel", ch["name"])
         print(f"{ch['name']}: {len(entries)} entries")
 
-    # 按发布时间倒序
     videos.sort(key=lambda v: (v.get("published") or "", v.get("id") or ""), reverse=True)
     save("videos.json", videos)
-    bili = load("bili.json", {})
-    unm = (bili.get("unmatched") or []) + [a["bili"] for a in (bili.get("ambiguous") or [])]
-    with open(os.path.join(DATA, "data.js"), "w", encoding="utf-8") as f:
-        f.write("window.CHANNELS = " + json.dumps(channels, ensure_ascii=False) + ";\n")
-        f.write("window.VIDEOS = " + json.dumps(videos, ensure_ascii=False) + ";\n")
-        f.write("window.BILI_UNMATCHED = " + json.dumps(unm, ensure_ascii=False) + ";\n")
-        f.write('window.UPDATED_AT = "' + dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).strftime("%Y-%m-%d %H:%M") + '";\n')
+    save("status.json", status)
+    write_data_js(channels, videos)
 
     print(f"total videos: {len(videos)}")
     if new_ids:

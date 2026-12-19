@@ -79,23 +79,35 @@
     <div class="sub" id="updatedAt"></div>
   </header>
 
+  <div id="errBanner" style="display:none;background:rgba(245,166,35,.12);border:1px solid rgba(245,166,35,.45);color:#ffd28a;border-radius:10px;padding:9px 13px;margin-bottom:12px;font-size:13px"></div>
+
   <div class="stats" id="stats"></div>
   <div class="channels" id="channels"></div>
 
   <div class="toolbar">
     <div class="seg" id="statusSeg"></div>
+    <select id="chSel" style="background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--text);padding:7px 10px;outline:none"></select>
+    <select id="sortSel" style="background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--text);padding:7px 10px;outline:none">
+      <option value="new">最新发布</option>
+      <option value="todo">待处理优先</option>
+      <option value="dur">时长从长到短</option>
+      <option value="views">播放量从高到低</option>
+    </select>
     <input type="search" id="q" placeholder="搜索标题 / 中文名 / 视频 ID">
     <span class="count" id="count"></span>
   </div>
 
   <div class="list" id="list"></div>
+  <div style="text-align:center;margin-top:12px">
+    <button id="moreBtn" class="btn" style="display:none;padding:8px 20px">加载更多</button>
+  </div>
 
   <div id="unmatchedWrap" style="display:none;margin-top:22px">
-    <h2 style="font-size:16px;margin:0 0 8px">B 站已发布但未匹配到台账</h2>
-    <div class="sub" style="margin-bottom:8px">按标题改过名或时长差异较大的视频会列在这里，可手动加到 videos.json，或告诉我调整匹配规则。</div>
+    <h2 style="font-size:16px;margin:0 0 8px">B 站已发布但待确认匹配</h2>
+    <div class="sub" style="margin-bottom:8px">分数不够或同时撞上多条时不会自动标记，会给出候选建议。确认后在 <code>data/manual_match.json</code> 里加一行 <code>{"BV号": "YouTube视频ID"}</code> 即可强制指定。</div>
     <div class="list" id="unmatchedList"></div>
   </div>
-  <footer>数据来源：各频道 YouTube RSS · 由 GitHub Actions 每日自动更新</footer>
+  <footer>数据来源：各频道 YouTube RSS + B 站空间公开列表 · 由 GitHub Actions 每日自动更新</footer>
 </div>
 
 <script>
@@ -110,6 +122,9 @@
   let filterStatus = "全部";
   let filterChannel = "";
   let keyword = "";
+  let sortBy = "new";
+  let pageSize = 40;
+  let limit = 40;
 
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -134,6 +149,12 @@
   const isDone = v => v["状态"] === "成片完成" || v["状态"] === "预览完成" || v["状态"] === "仅下载";
 
   if (window.UPDATED_AT) $("#updatedAt").textContent = "数据更新于 " + window.UPDATED_AT;
+  (function renderErrBanner(){
+    const errs = ((window.STATUS || {}).channels || []).filter(c => c.error);
+    if (!errs.length) return;
+    $("#errBanner").style.display = "block";
+    $("#errBanner").textContent = "本次更新有 " + errs.length + " 个频道抓取失败（数据保留上次结果）：" + errs.map(c => c.name).join("、");
+  })();
 
   function renderStats(){
     const total = videos.length;
@@ -156,6 +177,17 @@
   }
 
   function renderChannels(){
+    const showCards = channels.length <= 8;
+    $("#chSel").innerHTML = `<option value="">全部频道（${channels.length}）</option>` + channels.map(c => {
+      const n = videos.filter(v => v.channel_id === c.id && v["状态"] !== "短片").length;
+      return `<option value="${esc(c.id)}" ${filterChannel === c.id ? "selected" : ""}>${esc(c.name)}（${n}）</option>`;
+    }).join("");
+    if (!showCards) {
+      $("#channels").innerHTML = "";
+      $("#channels").style.display = "none";
+      return;
+    }
+    $("#channels").style.display = "";
     $("#channels").innerHTML = channels.map(c => {
       const vs = videos.filter(v => v.channel_id === c.id);
       const longVids = vs.filter(v => v["状态"] !== "短片");
@@ -174,17 +206,21 @@
       el.addEventListener("click", () => {
         const cid = el.getAttribute("data-cid");
         filterChannel = filterChannel === cid ? "" : cid;
+        limit = pageSize;
         renderChannels(); renderList();
       });
     });
   }
+
+  $("#chSel").addEventListener("change", e => { filterChannel = e.target.value; limit = pageSize; renderChannels(); renderList(); });
+  $("#sortSel").addEventListener("change", e => { sortBy = e.target.value; renderList(); });
 
   function renderSeg(){
     $("#statusSeg").innerHTML = STATUSES.map(s =>
       `<button class="${filterStatus === s ? "on" : ""}" data-s="${s}">${s}</button>`
     ).join("");
     document.querySelectorAll("#statusSeg button").forEach(b => {
-      b.addEventListener("click", () => { filterStatus = b.getAttribute("data-s"); renderSeg(); renderList(); });
+      b.addEventListener("click", () => { filterStatus = b.getAttribute("data-s"); limit = pageSize; renderSeg(); renderList(); });
     });
   }
 
@@ -203,10 +239,21 @@
   }
 
   function renderList(){
-    const vs = visible();
-    $("#count").textContent = `显示 ${vs.length} / ${videos.filter(v => v["状态"] !== "短片").length} 条长片` + (filterStatus === "短片" ? "（含短片）" : "");
-    if (!vs.length) { $("#list").innerHTML = `<div class="empty">没有符合条件的视频</div>`; return; }
-    $("#list").innerHTML = vs.map(v => {
+    let vs = visible();
+    if (sortBy === "todo") {
+      vs = vs.slice().sort((a,b) => (a["状态"]==="未处理"?0:1) - (b["状态"]==="未处理"?0:1) || (b.published||"").localeCompare(a.published||""));
+    } else if (sortBy === "dur") {
+      vs = vs.slice().sort((a,b) => (b.duration||0) - (a.duration||0));
+    } else if (sortBy === "views") {
+      vs = vs.slice().sort((a,b) => (b.views||0) - (a.views||0));
+    }
+    const totalLong = videos.filter(v => v["状态"] !== "短片").length;
+    $("#count").textContent = `共 ${vs.length} / ${totalLong} 条长片` + (filterStatus === "短片" ? "（含短片）" : "");
+    if (!vs.length) { $("#list").innerHTML = `<div class="empty">没有符合条件的视频</div>`; $("#moreBtn").style.display = "none"; return; }
+    const shown = vs.slice(0, limit);
+    $("#moreBtn").style.display = vs.length > shown.length ? "inline-block" : "none";
+    $("#moreBtn").textContent = `加载更多（还有 ${vs.length - shown.length} 条）`;
+    $("#list").innerHTML = shown.map(v => {
       const thumb = v.thumbnail || `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`;
       const st = v["状态"] || "未处理";
       const stClass = "b-" + st;
@@ -239,19 +286,26 @@
     }).join("");
   }
 
-  $("#q").addEventListener("input", e => { keyword = e.target.value; renderList(); });
+  $("#q").addEventListener("input", e => { keyword = e.target.value; limit = pageSize; renderList(); });
+  $("#moreBtn").addEventListener("click", () => { limit += pageSize; renderList(); });
 
   function renderUnmatched(){
     const arr = window.BILI_UNMATCHED || [];
     if (!arr.length) return;
     $("#unmatchedWrap").style.display = "block";
-    $("#unmatchedList").innerHTML = arr.map(b => `<div class="card">
+    $("#unmatchedList").innerHTML = arr.map(b => {
+      const sug = (b.suggestions || []).map(s =>
+        `<span class="badge b-预览完成" title="YouTube ID：${esc(s.id)}">建议：${esc(s["中文名"] || s.id)}（${esc(s.score)}%）</span>`
+      ).join(" ");
+      return `<div class="card">
       <div class="info">
         <div class="t-title">${esc(b.title)}</div>
         <div class="meta"><span>${esc(b.bvid || "")}</span><span>${esc(b.published || "")}</span><span>时长 ${b.length != null ? fmtDur(b.length) : "—"}</span><span>播放 ${fmtViews(b.play)}</span></div>
+        ${sug ? `<div class="meta" style="margin-top:6px">${sug}</div>` : ""}
       </div>
       <div class="right"><a class="btn" href="${esc(b.link || ("https://www.bilibili.com/video/" + (b.bvid || "")))}" target="_blank" rel="noopener">打开 B 站</a></div>
-    </div>`).join("");
+    </div>`;
+    }).join("");
   }
 
   renderStats(); renderChannels(); renderSeg(); renderList(); renderUnmatched();
