@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>海外频道搬运监测台</title>
+<style>
+  :root{
+    --bg:#0f1216; --panel:#171c23; --panel2:#1d242d; --line:#2a333f;
+    --text:#e6edf3; --muted:#8b98a7; --accent:#4da3ff; --accent2:#7c5cff;
+    --ok:#2ecc71; --warn:#f5a623; --idle:#8b98a7; --short:#b07cff; --new:#ff5c7a;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;font-size:14px;line-height:1.5}
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:1280px;margin:0 auto;padding:22px 20px 60px}
+  header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:18px}
+  h1{font-size:24px;margin:0;letter-spacing:.5px}
+  .sub{color:var(--muted);font-size:12.5px;margin-top:4px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:16px}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .stat .k{color:var(--muted);font-size:12px}
+  .stat .v{font-size:24px;font-weight:700;margin-top:2px}
+  .stat .v small{font-size:12px;color:var(--muted);font-weight:400;margin-left:4px}
+  .channels{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-bottom:18px}
+  .ch{background:linear-gradient(160deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:12px;padding:13px 15px;cursor:pointer;transition:.15s}
+  .ch:hover{border-color:var(--accent)}
+  .ch.active{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+  .ch .name{font-weight:700;font-size:15px}
+  .ch .handle{color:var(--muted);font-size:12px;margin-left:6px}
+  .ch .note{color:var(--muted);font-size:12px;margin:4px 0 8px}
+  .ch .row{display:flex;gap:14px;font-size:12.5px;color:#c8d2dd}
+  .ch .row b{color:var(--text)}
+  .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+  .seg{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .seg button{background:transparent;border:0;color:var(--muted);padding:7px 12px;cursor:pointer;font-size:13px}
+  .seg button.on{background:var(--accent);color:#08121e;font-weight:600}
+  input[type=search]{background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--text);padding:8px 12px;min-width:220px;outline:none}
+  input[type=search]:focus{border-color:var(--accent)}
+  .count{color:var(--muted);font-size:12.5px;margin-left:auto}
+  .list{display:flex;flex-direction:column;gap:8px}
+  .card{display:flex;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;align-items:center}
+  .card.new{border-color:rgba(255,92,122,.65)}
+  .thumb{position:relative;flex:0 0 150px;height:84px;border-radius:8px;overflow:hidden;background:#000}
+  .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+  .thumb .dur{position:absolute;right:5px;bottom:5px;background:rgba(0,0,0,.78);color:#fff;font-size:11px;padding:1px 5px;border-radius:4px}
+  .info{flex:1;min-width:0}
+  .t-title{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .t-zh{color:#b8c7d6;font-size:13px;margin-top:2px}
+  .meta{display:flex;flex-wrap:wrap;gap:6px 12px;color:var(--muted);font-size:12px;margin-top:6px;align-items:center}
+  .badge{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;border:1px solid transparent}
+  .b-成片完成{background:rgba(46,204,113,.15);color:var(--ok);border-color:rgba(46,204,113,.4)}
+  .b-预览完成{background:rgba(77,163,255,.15);color:var(--accent);border-color:rgba(77,163,255,.4)}
+  .b-仅下载{background:rgba(245,166,35,.14);color:var(--warn);border-color:rgba(245,166,35,.4)}
+  .b-未处理{background:rgba(139,152,167,.14);color:#aab6c3;border-color:rgba(139,152,167,.35)}
+  .b-短片{background:rgba(176,124,255,.14);color:var(--short);border-color:rgba(176,124,255,.4)}
+  .b-bili-已发布{background:rgba(46,204,113,.15);color:var(--ok);border-color:rgba(46,204,113,.4)}
+  .b-bili-未发布{background:rgba(139,152,167,.10);color:var(--muted);border-color:rgba(139,152,167,.25)}
+  .tag-new{background:var(--new);color:#fff;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px}
+  .right{display:flex;flex-direction:column;gap:6px;align-items:flex-end;flex:0 0 auto}
+  .btn{font-size:12.5px;padding:5px 10px;border-radius:8px;border:1px solid var(--line);color:var(--text);background:var(--panel2)}
+  .btn:hover{border-color:var(--accent);text-decoration:none}
+  .empty{padding:40px;text-align:center;color:var(--muted)}
+  footer{color:var(--muted);font-size:12px;margin-top:22px;text-align:center}
+  @media (max-width:720px){
+    .card{flex-wrap:wrap}.thumb{flex:0 0 128px;height:72px}.right{flex-direction:row;width:100%;justify-content:flex-end}
+    .t-title{white-space:normal}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>海外频道搬运监测台</h1>
+      <div class="sub">跟踪 YouTube 主播发布动态 · 是否下载 · 是否汉化 · 是否发布 B 站</div>
+    </div>
+    <div class="sub" id="updatedAt"></div>
+  </header>
+
+  <div class="stats" id="stats"></div>
+  <div class="channels" id="channels"></div>
+
+  <div class="toolbar">
+    <div class="seg" id="statusSeg"></div>
+    <input type="search" id="q" placeholder="搜索标题 / 中文名 / 视频 ID">
+    <span class="count" id="count"></span>
+  </div>
+
+  <div class="list" id="list"></div>
+  <footer>数据来源：各频道 YouTube RSS · 由 GitHub Actions 每日自动更新</footer>
+</div>
+
+<script src="data/data.js"></script>
+<script>
+(function(){
+  const videos = (window.VIDEOS || []).slice();
+  const channels = (window.CHANNELS || []);
+  const STATUSES = ["全部","成片完成","预览完成","仅下载","未处理","短片"];
+  let filterStatus = "全部";
+  let filterChannel = "";
+  let keyword = "";
+
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const fmtViews = n => {
+    if (n == null) return "—";
+    if (n >= 1e8) return (n/1e8).toFixed(2) + "亿";
+    if (n >= 1e4) return (n/1e4).toFixed(1) + "万";
+    return String(n);
+  };
+  const fmtDur = s => {
+    if (s == null) return "";
+    s = Math.round(s);
+    const h = Math.floor(s/3600), m = Math.floor(s%3600/60), sec = s%60;
+    return h ? `${h}:${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}` : `${m}:${String(sec).padStart(2,"0")}`;
+  };
+  const daysAgo = d => {
+    if (!d) return 9999;
+    const t = new Date(d + "T00:00:00+08:00").getTime();
+    return (Date.now() - t) / 86400000;
+  };
+  const isNew = v => daysAgo(v.published) <= 7;
+  const isDone = v => v["状态"] === "成片完成" || v["状态"] === "预览完成" || v["状态"] === "仅下载";
+
+  if (window.UPDATED_AT) $("#updatedAt").textContent = "数据更新于 " + window.UPDATED_AT;
+
+  function renderStats(){
+    const total = videos.length;
+    const done = videos.filter(v => v["状态"] === "成片完成").length;
+    const preview = videos.filter(v => v["状态"] === "预览完成").length;
+    const pending = videos.filter(v => v["状态"] === "未处理").length;
+    const bili = videos.filter(v => v["B站"] === "已发布").length;
+    const latest = videos.map(v => v.published).filter(Boolean).sort().pop() || "—";
+    const items = [
+      ["追踪视频", total, "条"],
+      ["成片完成", done, "条"],
+      ["预览完成", preview, "条"],
+      ["待处理", pending, "条"],
+      ["已发 B 站", bili, "条"],
+      ["最新发布", latest, ""],
+    ];
+    $("#stats").innerHTML = items.map(([k,v,u]) =>
+      `<div class="stat"><div class="k">${k}</div><div class="v">${esc(v)}<small>${esc(u)}</small></div></div>`
+    ).join("");
+  }
+
+  function renderChannels(){
+    $("#channels").innerHTML = channels.map(c => {
+      const vs = videos.filter(v => v.channel_id === c.id);
+      const longVids = vs.filter(v => v["状态"] !== "短片");
+      const done = longVids.filter(v => v["状态"] === "成片完成" || v["状态"] === "预览完成").length;
+      const views = longVids.reduce((a,v) => a + (v.views || 0), 0);
+      const latest = longVids.map(v => v.published).filter(Boolean).sort().pop() || "—";
+      const pending = longVids.filter(v => v["状态"] === "未处理").length;
+      return `<div class="ch ${filterChannel === c.id ? "active" : ""}" data-cid="${esc(c.id)}">
+        <div><span class="name">${esc(c.name)}</span><span class="handle">${esc(c.handle || "")}</span></div>
+        <div class="note">${esc(c.note || "")}</div>
+        <div class="row"><span>长片 <b>${longVids.length}</b></span><span>已汉化 <b>${done}</b></span><span>待处理 <b>${pending}</b></span><span>总播放 <b>${fmtViews(views)}</b></span></div>
+        <div class="row" style="margin-top:4px"><span>最新发布 <b>${esc(latest)}</b></span></div>
+      </div>`;
+    }).join("");
+    document.querySelectorAll(".ch").forEach(el => {
+      el.addEventListener("click", () => {
+        const cid = el.getAttribute("data-cid");
+        filterChannel = filterChannel === cid ? "" : cid;
+        renderChannels(); renderList();
+      });
+    });
+  }
+
+  function renderSeg(){
+    $("#statusSeg").innerHTML = STATUSES.map(s =>
+      `<button class="${filterStatus === s ? "on" : ""}" data-s="${s}">${s}</button>`
+    ).join("");
+    document.querySelectorAll("#statusSeg button").forEach(b => {
+      b.addEventListener("click", () => { filterStatus = b.getAttribute("data-s"); renderSeg(); renderList(); });
+    });
+  }
+
+  function visible(){
+    const kw = keyword.trim().toLowerCase();
+    return videos.filter(v => {
+      if (filterChannel && v.channel_id !== filterChannel) return false;
+      if (filterStatus !== "全部" && v["状态"] !== filterStatus) return false;
+      if (filterStatus === "全部" && v["状态"] === "短片") return false;
+      if (kw) {
+        const hay = [v.title, v["中文名"], v.id, v.channel, v["备注"]].join(" ").toLowerCase();
+        if (!hay.includes(kw)) return false;
+      }
+      return true;
+    });
+  }
+
+  function renderList(){
+    const vs = visible();
+    $("#count").textContent = `显示 ${vs.length} / ${videos.filter(v => v["状态"] !== "短片").length} 条长片` + (filterStatus === "短片" ? "（含短片）" : "");
+    if (!vs.length) { $("#list").innerHTML = `<div class="empty">没有符合条件的视频</div>`; return; }
+    $("#list").innerHTML = vs.map(v => {
+      const thumb = v.thumbnail || `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`;
+      const st = v["状态"] || "未处理";
+      const stClass = "b-" + st;
+      const bili = v["B站"] || "未发布";
+      return `<div class="card ${isNew(v) && v["状态"] !== "短片" ? "new" : ""}">
+        <a class="thumb" href="https://www.youtube.com/watch?v=${esc(v.id)}" target="_blank" rel="noopener">
+          <img loading="lazy" src="${esc(thumb)}" alt="">
+          ${v.duration != null ? `<span class="dur">${fmtDur(v.duration)}</span>` : ""}
+        </a>
+        <div class="info">
+          <div class="t-title">${esc(v.title)}</div>
+          ${v["中文名"] ? `<div class="t-zh">中文名：${esc(v["中文名"])}</div>` : ""}
+          <div class="meta">
+            <span class="badge ${stClass}">${esc(st)}</span>
+            <span class="badge b-bili-${esc(bili)}">B站：${esc(bili)}</span>
+            ${isNew(v) && st !== "短片" ? `<span class="tag-new">新发布</span>` : ""}
+            <span>${esc(v.channel)}</span>
+            <span>${esc(v.published || "")}</span>
+            <span>播放 ${fmtViews(v.views)}</span>
+            ${v["本地目录"] ? `<span>本地：${esc(v["本地目录"])}</span>` : ""}
+            ${v["备注"] ? `<span>备注：${esc(v["备注"])}</span>` : ""}
+          </div>
+        </div>
+        <div class="right">
+          <a class="btn" href="https://www.youtube.com/watch?v=${esc(v.id)}" target="_blank" rel="noopener">打开 YouTube</a>
+          ${v["B站链接"] ? `<a class="btn" href="${esc(v["B站链接"])}" target="_blank" rel="noopener">打开 B 站</a>` : ""}
+        </div>
+      </div>`;
+    }).join("");
+  }
+
+  $("#q").addEventListener("input", e => { keyword = e.target.value; renderList(); });
+
+  renderStats(); renderChannels(); renderSeg(); renderList();
+})();
+</script>
+</body>
+</html>
