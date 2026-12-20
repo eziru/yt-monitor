@@ -312,7 +312,7 @@ def process_pending(channels, proxy, now):
                 "id": meta["id"],
                 "name": meta.get("name") or meta["id"],
                 "handle": meta.get("handle") or "",
-                "note": (item.get("note") or "").strip() or "页面添加",
+                "note": (item.get("note") or "").strip(),
                 "rss": f"https://www.youtube.com/feeds/videos.xml?channel_id={meta['id']}",
             }
             if meta.get("subscribers") is not None:

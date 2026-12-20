@@ -10,7 +10,9 @@
   · 内容摘要：只对「状态=未处理 且 发布时间在最近 summary_days 天内」的视频生成，
              每次最多 summary_batch 条，结果缓存到 AI摘要；
              只使用标题 + 频道 RSS 提供的视频简介，不抓字幕。
-  · 已有 AI中文名 / AI摘要 的永不重复调用，控制成本。
+  · 频道备注：根据频道最近视频标题自动生成频道简介 AI备注，生成后缓存；
+             页面有手动 note 时优先显示 note，否则显示 AI备注。
+  · 已有 AI中文名 / AI摘要 / AI备注 的永不重复调用，控制成本。
 """
 import argparse
 import datetime as dt
@@ -118,6 +120,22 @@ def make_summary(cfg, api_key, v, desc):
     return call_deepseek(cfg, api_key, system, user, temperature=0.4, max_tokens=500).strip()
 
 
+def make_channel_note(cfg, api_key, ch, titles):
+    system = (
+        "你是频道内容编辑。根据频道名称和最近的视频标题，用中文写一句简短备注（20到45个字），"
+        "概括这个频道主要做什么类型的内容、常见题材；客观准确，不编造标题里没有的信息，"
+        "不要引号、不要分点、只输出一行备注正文。"
+    )
+    name = ch.get("name") or ""
+    handle = ("（" + ch.get("handle") + "）") if ch.get("handle") else ""
+    user = "频道：" + name + handle + "\n最近视频标题：\n" + "\n".join("- " + t for t in titles)
+    out = call_deepseek(cfg, api_key, system, user, temperature=0.4, max_tokens=140)
+    t = (out or "").strip().splitlines()[0].strip()
+    t = re.sub(r"^[\"'“”‘’《》【】\[\]]+|[\"'“”‘’《》【】\[\]]+$", "", t).strip()
+    t = re.sub(r"^备注[:：]\s*", "", t).strip()
+    return t[:80]
+
+
 def today_cn():
     return dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).date()
 
@@ -164,7 +182,38 @@ def main():
             time.sleep(0.3)
         print(f"AI TITLES: done {ok}/{len(cands)}")
 
-    # 2) 最近新发布未处理视频摘要
+    # 2) 频道 AI 备注（根据最近视频标题）
+    changed_ch = False
+    if cfg.get("auto_channel_note", True):
+        cands_ch = [c for c in channels if not c.get("AI备注")]
+        print(f"AI CHANNEL NOTES: {len(cands_ch)} candidates")
+        ok_ch = 0
+        for ch in cands_ch:
+            titles = [
+                (v.get("AI中文名") or v.get("title") or "").strip()
+                for v in videos
+                if v.get("channel_id") == ch.get("id") and v.get("状态") != "短片"
+            ]
+            titles = [t for t in titles if t][:20]
+            if len(titles) < 2:
+                print(f"  not enough titles for {ch.get('name')}, skip")
+                continue
+            try:
+                note = make_channel_note(cfg, api_key, ch, titles)
+                if note:
+                    ch["AI备注"] = note
+                    ch["AI备注时间"] = today
+                    changed_ch = True
+                    ok_ch += 1
+                    print(f"  channel {ch.get('name')} -> {note}")
+            except Exception as e:  # noqa: BLE001
+                print(f"  WARN channel note {ch.get('name')}: {e}", file=sys.stderr)
+                if "HTTP 401" in str(e) or "HTTP 402" in str(e) or "HTTP 403" in str(e):
+                    break
+            time.sleep(0.3)
+        print(f"AI CHANNEL NOTES: done {ok_ch}/{len(cands_ch)}")
+
+    # 3) 最近新发布未处理视频摘要
     if cfg.get("auto_summary", True):
         batch = args.summaries if args.summaries is not None else int(cfg.get("summary_batch", 3))
         days = int(cfg.get("summary_days", 14))
@@ -201,10 +250,13 @@ def main():
             time.sleep(0.5)
         print(f"AI SUMMARIES: done {ok}/{len(cands)}")
 
-    if changed:
-        save("videos.json", videos)
+    if changed or changed_ch:
+        if changed:
+            save("videos.json", videos)
+        if changed_ch:
+            save("channels.json", channels)
         write_data_js(channels, videos)
-        print("saved videos.json / data.js")
+        print("saved data.json / data.js")
     else:
         print("no AI changes")
     return 0

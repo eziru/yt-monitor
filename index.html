@@ -172,9 +172,6 @@
     <label>频道链接 / Handle / 频道 ID
       <input id="chInput" placeholder="https://www.youtube.com/@xxx 或 @xxx 或 UC...">
     </label>
-    <label>备注（可选）
-      <input id="chNote" placeholder="例如：动画短剧 / 长期跟进">
-    </label>
     <div class="modal-actions">
       <button class="btn" id="chCancel">取消</button>
       <button class="btn primary" id="chSave">添加并抓取</button>
@@ -319,7 +316,7 @@
       const pending = longVids.filter(v => v["状态"] === "未处理").length;
       return `<div class="ch ${filterChannel === c.id ? "active" : ""}" data-cid="${esc(c.id)}">
         <div><span class="name">${esc(c.name)}</span><span class="handle">${esc(c.handle || "")}</span></div>
-        <div class="note">${esc(c.note || "")}</div>
+        <div class="note">${esc(c.note || c["AI备注"] || "")}</div>
         <div class="row"><span>订阅 <b>${fmtSubs(c.subscribers)}</b></span><span>长片 <b>${longVids.length}</b></span><span>已汉化 <b>${done}</b></span><span>待处理 <b>${pending}</b></span><span>总播放 <b>${fmtViews(views)}</b></span></div>
         <div class="row" style="margin-top:4px"><span>最新发布 <b>${esc(latest)}</b></span></div>
       </div>`;
@@ -609,7 +606,7 @@
   }
   $("#addChBtn").addEventListener("click", () => {
     const t = getToken();
-    $("#chInput").value = ""; $("#chNote").value = "";
+    $("#chInput").value = "";
     $("#chSave").disabled = false;
     $("#chMsg").textContent = t ? "" : "尚未配置 GitHub Token，请先点右上角“GitHub 标记设置”填写。";
     $("#chMask").classList.add("show");
@@ -619,7 +616,6 @@
   $("#chSave").addEventListener("click", async () => {
     const token = getToken();
     const input = $("#chInput").value.trim();
-    const note = $("#chNote").value.trim();
     const msg = $("#chMsg");
     if (!token) { msg.textContent = "请先点击右上角“GitHub 标记设置”填写 Token"; return; }
     if (!input) { msg.textContent = "请填写频道链接、@handle 或频道 ID"; return; }
@@ -632,9 +628,9 @@
       const cur = await ghGetJson("data/pending_channels.json", token);
       let arr = Array.isArray(cur.data) ? cur.data : [];
       if (arr.some(x => x && x.input === input)) { msg.textContent = "该频道已提交过，云端正在处理或等待处理中…"; return; }
-      arr.push({ input, note, added_at: new Date().toISOString() });
+      arr.push({ input, added_at: new Date().toISOString() });
       await ghPutJson("data/pending_channels.json", arr, "申请添加频道: " + input, token);
-      $("#chInput").value = ""; $("#chNote").value = "";
+      $("#chInput").value = "";
       await waitChannelResult(input, token, msg);
     } catch (err) {
       msg.textContent = "提交失败：" + (err && err.message ? err.message : err);
