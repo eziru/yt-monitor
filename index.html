@@ -316,7 +316,7 @@
       const pending = longVids.filter(v => v["状态"] === "未处理").length;
       return `<div class="ch ${filterChannel === c.id ? "active" : ""}" data-cid="${esc(c.id)}">
         <div><span class="name">${esc(c.name)}</span><span class="handle">${esc(c.handle || "")}</span></div>
-        <div class="note">${esc(c.note || c["AI备注"] || "")}</div>
+        <div class="note">${esc(c["AI备注"] || c.note || "")}</div>
         <div class="row"><span>订阅 <b>${fmtSubs(c.subscribers)}</b></span><span>长片 <b>${longVids.length}</b></span><span>已汉化 <b>${done}</b></span><span>待处理 <b>${pending}</b></span><span>总播放 <b>${fmtViews(views)}</b></span></div>
         <div class="row" style="margin-top:4px"><span>最新发布 <b>${esc(latest)}</b></span></div>
       </div>`;

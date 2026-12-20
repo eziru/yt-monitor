@@ -127,3 +127,5 @@ python 更新监测.py --proxy http://127.0.0.1:7892
 2. 仓库 Settings → Pages → Source 选 `Deploy from a branch`，分支 `main`、目录 `/ (root)`；
 3. 仓库 Settings → Actions → General → Workflow permissions 选 `Read and write permissions`（工作流需要提交数据更新）；
 4. 之后每天北京时间 9:00 自动更新，也可以在 Actions 页手动点 `Run workflow`。
+
+- 频道卡片上的简介备注由 AI 根据该频道最近视频标题自动生成（存在 `channels.json` 的 `AI备注` 字段），添加频道时不需要手动填备注。
