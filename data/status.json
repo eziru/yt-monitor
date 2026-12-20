@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-20 09:37",
+  "updated_at": "2026-12-20 09:49",
   "channels": [
     {
       "id": "UCxDx8sCdfHWnOa1E_iemtFw",
@@ -28,6 +28,12 @@
     {
       "id": "UCopzq4NX3eYYPyw1VUi-8Xw",
       "name": "Dumb Doggo",
+      "count": 15,
+      "error": null
+    },
+    {
+      "id": "UC-oioIwLj60FWNKYFjsfrrw",
+      "name": "Slot Studio",
       "count": 15,
       "error": null
     }

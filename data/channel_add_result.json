@@ -1,13 +1,12 @@
 {
-  "updated_at": "2026-12-20 09:37:20",
+  "updated_at": "2026-12-20 09:49:35",
   "results": [
     {
-      "input": "@ifnation-f4z",
+      "input": "https://www.youtube.com/@SlotStudioAI",
       "ok": true,
-      "id": "UCjXCoo0SOXZD8BFgb5ABlMg",
-      "name": "IFNation",
-      "message": "频道已在监测列表中",
-      "added_at": "2026-12-20T01:40:00Z",
+      "id": "UC-oioIwLj60FWNKYFjsfrrw",
+      "name": "Slot Studio",
+      "added_at": "2026-12-20T01:49:21.469Z",
       "video_count": 15
     }
   ]
