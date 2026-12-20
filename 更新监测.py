@@ -333,10 +333,10 @@ def process_pending(channels, proxy, now):
     return results, processed
 
 
-def fetch_channel(ch, proxy):
+def fetch_channel(ch, proxy, fetch_subs=True):
     try:
         entries = parse_rss(fetch_rss(ch, proxy))
-        meta = fetch_subscribers(ch, proxy)
+        meta = fetch_subscribers(ch, proxy) if fetch_subs else None
         return ch, entries, None, meta
     except Exception as e:  # noqa: BLE001
         return ch, [], str(e), None
@@ -350,6 +350,7 @@ def write_data_js(channels, videos):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--proxy", default=os.environ.get("YT_PROXY", ""))
+    ap.add_argument("--no-subs", action="store_true", help="跳过频道页订阅数抓取（高频检查时用）")
     args = ap.parse_args()
 
     channels = load("channels.json", [])
@@ -368,7 +369,7 @@ def main():
         for idx, ch in enumerate(channels):
             if idx:
                 time.sleep(0.4)  # 稍微错开并发请求，降低被对端直接断连的概率
-            futs.append(ex.submit(fetch_channel, ch, args.proxy))
+            futs.append(ex.submit(fetch_channel, ch, args.proxy, not args.no_subs))
         results = [f.result() for f in futs]
 
     for ch, entries, err, meta in results:

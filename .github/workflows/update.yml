@@ -2,7 +2,9 @@ name: 更新监测数据
 
 on:
   schedule:
-    # 每天 UTC 01:00（北京时间 09:00）自动抓取一次
+    # 每 30 分钟检查一次新视频（错开整点）
+    - cron: "15,45 * * * *"
+    # 每天 UTC 01:00（北京时间 09:00）额外刷新订阅数并同步 B 站
     - cron: "0 1 * * *"
   workflow_dispatch:
   push:
@@ -25,12 +27,18 @@ jobs:
         with:
           python-version: "3.11"
       - name: 抓取频道 RSS 并更新数据
-        run: python 更新监测.py
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ github.event.schedule }}" != "0 1 * * *" ]; then
+            python 更新监测.py --no-subs
+          else
+            python 更新监测.py
+          fi
       - name: AI 生成中文标题与摘要
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY || secrets.DEEPSEEK }}
         run: python AI处理.py
       - name: 同步 B 站已发布视频
+        if: github.event_name != 'schedule' || github.event.schedule == '0 1 * * *'
         run: python 同步B站.py
       - name: 提交数据变更
         run: |
