@@ -259,14 +259,15 @@
   })();
 
   function renderStats(){
-    const total = videos.length;
+    const total = videos.filter(v => v["状态"] !== "短片").length;
+    const shorts = videos.filter(v => v["状态"] === "短片").length;
     const done = videos.filter(v => v["状态"] === "成片完成").length;
     const preview = videos.filter(v => v["状态"] === "预览完成").length;
     const pending = videos.filter(v => v["状态"] === "未处理").length;
     const bili = videos.filter(v => v["B站"] === "已发布").length;
     const latest = videos.map(v => v.published).filter(Boolean).sort().pop() || "—";
     const items = [
-      ["追踪视频", total, "条"],
+      ["追踪长片", total, "条" + (shorts ? "（另有 " + shorts + " 条短片）" : "")],
       ["成片完成", done, "条"],
       ["预览完成", preview, "条"],
       ["待处理", pending, "条"],
