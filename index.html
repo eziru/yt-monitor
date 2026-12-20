@@ -763,13 +763,17 @@
     catch (e) { $("#updatedAt").textContent = "同步失败：" + (e && e.message ? e.message : e) + "（稍后自动重试）"; }
     finally { btn.disabled = false; btn.textContent = old; }
   });
+  async function autoSync(){
+    if (document.hidden) return;
+    try { await refreshData(); }
+    catch (e) { $("#updatedAt").textContent = "同步失败：" + (e && e.message ? e.message : e) + "（稍后自动重试）"; }
+  }
   async function init(){
     try { await refreshData({ force: true }); }
     catch (e) { loadFromWindow(window); renderAll(); }
-    setInterval(() => { if (!document.hidden) refreshData().catch(() => {}); }, 30000);
-    document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) refreshData().catch(() => {});
-    });
+    setInterval(autoSync, 30000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) autoSync(); });
+    window.addEventListener("focus", () => { autoSync(); });
   }
   init();
 })();
