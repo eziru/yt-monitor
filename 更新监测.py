@@ -218,12 +218,32 @@ def resolve_channel(inp, proxy):
     if not cid and not handle:
         m = re.search(r"(?:youtu\.be/|youtube\.com/watch\?v=|youtube\.com/shorts/)([A-Za-z0-9_-]{11})", raw)
         if m:
-            vhtml = fetch_page(f"https://www.youtube.com/watch?v={m.group(1)}&hl=en", proxy)
-            mm = (re.search(r'"channelId":"(UC[0-9A-Za-z_-]{22})"', vhtml)
-                  or re.search(r'"externalId":"(UC[0-9A-Za-z_-]{22})"', vhtml))
-            if not mm:
-                raise ValueError("无法从该视频链接解析出频道")
-            cid = mm.group(1)
+            vid = m.group(1)
+            author_url = ""
+            try:
+                oembed_raw = fetch_page(
+                    f"https://www.youtube.com/oembed?url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3D{vid}&format=json",
+                    proxy,
+                )
+                author_url = (json.loads(oembed_raw).get("author_url") or "").strip()
+            except Exception:  # noqa: BLE001
+                author_url = ""
+            if author_url:
+                mh = re.search(r"youtube\.com/channel/(UC[0-9A-Za-z_-]{22})", author_url)
+                if mh:
+                    cid = mh.group(1)
+                else:
+                    mhh = re.search(r"youtube\.com/@([A-Za-z0-9._-]+)", author_url)
+                    if mhh:
+                        handle = "@" + mhh.group(1)
+            if not cid and not handle:
+                vhtml = fetch_page(f"https://www.youtube.com/watch?v={vid}&hl=en", proxy)
+                mm = (re.search(r'"channelId":"(UC[0-9A-Za-z_-]{22})"', vhtml)
+                      or re.search(r'"externalId":"(UC[0-9A-Za-z_-]{22})"', vhtml))
+                if mm:
+                    cid = mm.group(1)
+            if not cid and not handle:
+                raise ValueError("无法解析该视频所属频道（视频可能不可用），请直接填写频道页链接或 @handle")
         elif re.search(r"youtube\.com/(c|user)/[A-Za-z0-9._-]+", raw):
             page_url = raw if re.match(r"^https?://", raw) else "https://" + raw
         else:
