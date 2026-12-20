@@ -5,9 +5,16 @@ on:
     # 每天 UTC 01:00（北京时间 09:00）自动抓取一次
     - cron: "0 1 * * *"
   workflow_dispatch:
+  push:
+    paths:
+      - data/pending_channels.json
 
 permissions:
   contents: write
+
+concurrency:
+  group: update-monitor
+  cancel-in-progress: false
 
 jobs:
   update:
@@ -29,6 +36,6 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/videos.json data/data.js data/bili.json data/status.json data/channels.json
+          git add data/videos.json data/data.js data/bili.json data/status.json data/channels.json data/pending_channels.json data/channel_add_result.json
           git diff --cached --quiet || git commit -m "自动更新频道监测数据"
           git push

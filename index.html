@@ -98,6 +98,7 @@
     </div>
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
       <div class="sub" id="updatedAt"></div>
+      <button class="btn" id="addChBtn">＋ 添加频道</button>
       <button class="btn" id="ghCfgBtn">GitHub 标记设置</button>
     </div>
   </header>
@@ -162,12 +163,31 @@
   </div>
 </div>
 
+<!-- 添加频道弹窗 -->
+<div class="modal-mask" id="chMask">
+  <div class="modal">
+    <h3>添加监测频道</h3>
+    <div class="sub">粘贴 YouTube 频道链接（如 <code>https://www.youtube.com/@xxx</code>）、@handle、频道 ID（UC 开头），或该频道的任意视频链接。提交后云端会自动解析频道、抓取订阅数与最近视频，约 1–2 分钟后生效。</div>
+    <label>频道链接 / Handle / 频道 ID
+      <input id="chInput" placeholder="https://www.youtube.com/@xxx 或 @xxx 或 UC...">
+    </label>
+    <label>备注（可选）
+      <input id="chNote" placeholder="例如：动画短剧 / 长期跟进">
+    </label>
+    <div class="modal-actions">
+      <button class="btn" id="chCancel">取消</button>
+      <button class="btn primary" id="chSave">添加并抓取</button>
+    </div>
+    <div class="sub" id="chMsg"></div>
+  </div>
+</div>
+
 <!-- GitHub 令牌设置弹窗 -->
 <div class="modal-mask" id="cfgMask">
   <div class="modal">
     <h3>GitHub 标记设置</h3>
-    <div class="sub">用于把页面上的人工标记写入仓库 <code>data/overrides.json</code>。Token 只保存在你当前浏览器本地（localStorage），不会提交到仓库。</div>
-    <div class="sub">建议生成 Fine-grained PAT：仅授权 <code>eziru/yt-monitor</code> 仓库，权限只给 <code>Contents: Read and write</code>，不用勾选其他权限。</div>
+    <div class="sub">用于把页面上的人工标记写入仓库 <code>data/overrides.json</code>，以及提交“添加频道”请求。Token 只保存在你当前浏览器本地（localStorage），不会提交到仓库。</div>
+    <div class="sub">建议生成 Fine-grained PAT：仅授权 <code>eziru/yt-monitor</code> 仓库，权限只给 <code>Contents: Read and write</code>，不用勾选其他权限（添加频道也会自动触发工作流）。</div>
     <label>GitHub Fine-grained Token
       <input type="password" id="ghTokenInput" placeholder="github_pat_... 或 ghp_...">
     </label>
@@ -511,6 +531,90 @@
     if (!r.ok) throw new Error("保存失败：" + r.status + " " + (await r.text()).slice(0, 160));
     return data;
   }
+  async function ghGetJson(path, token){
+    const api = "https://api.github.com/repos/" + GH.owner + "/" + GH.repo + "/contents/" + path + "?ref=" + encodeURIComponent(GH.branch) + "&t=" + Date.now();
+    const r = await fetch(api, { headers: ghHeaders(token), cache: "no-store" });
+    if (r.status === 404) return { data: null, sha: "" };
+    if (!r.ok) throw new Error("读取 " + path + " 失败：" + r.status + " " + (await r.text()).slice(0, 120));
+    const j = await r.json();
+    let data = null;
+    try { data = JSON.parse(b64DecodeUnicode(j.content || "")); } catch(e){ data = null; }
+    return { data, sha: j.sha || "" };
+  }
+  async function ghPutJson(path, data, message, token){
+    const cur = await ghGetJson(path, token);
+    const api = "https://api.github.com/repos/" + GH.owner + "/" + GH.repo + "/contents/" + path;
+    const body = { message, content: b64EncodeUnicode(JSON.stringify(data, null, 2) + "\n"), branch: GH.branch };
+    if (cur.sha) body.sha = cur.sha;
+    const r = await fetch(api, { method: "PUT", headers: Object.assign(ghHeaders(token), { "Content-Type": "application/json" }), body: JSON.stringify(body) });
+    if (!r.ok) throw new Error("保存失败：" + r.status + " " + (await r.text()).slice(0, 160));
+    return data;
+  }
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  async function waitChannelResult(input, token, msg){
+    const deadline = Date.now() + 150000;
+    let tick = 0;
+    while (Date.now() < deadline) {
+      tick++;
+      msg.textContent = "已提交，云端正在解析频道并抓取视频…（约 1–2 分钟，请稍候）";
+      await sleep(5000);
+      try {
+        const p = await ghGetJson("data/pending_channels.json", token);
+        const still = Array.isArray(p.data) && p.data.some(x => x && x.input === input);
+        if (still) continue;
+        const rr = await ghGetJson("data/channel_add_result.json", token);
+        const res = (rr.data && Array.isArray(rr.data.results)) ? rr.data.results : [];
+        const hit = res.slice().reverse().find(x => x && x.input === input);
+        if (!hit) { if (tick > 6) { msg.textContent = "已提交，但云端还未返回结果，请稍后刷新页面查看。"; return; } continue; }
+        if (hit.ok) {
+          const cnt = hit.video_count != null ? ("，已抓取 " + hit.video_count + " 条最新视频") : "";
+          const note = hit.message ? ("（" + hit.message + "）") : cnt;
+          msg.innerHTML = "✅ 频道已添加：" + esc(hit.name || input) + (hit.id ? "（" + esc(hit.id) + "）" : "") + esc(note) + ' <button class="btn" id="chReload" style="margin-left:6px">刷新页面查看</button>';
+          const rb = document.getElementById("chReload");
+          if (rb) rb.addEventListener("click", () => location.reload());
+        } else {
+          msg.textContent = "添加失败：" + (hit.error || "无法解析该频道，请检查链接是否正确");
+        }
+        return;
+      } catch(e) { /* 轮询期间忽略临时网络错误 */ }
+    }
+    msg.textContent = "已提交，但云端处理较慢或尚未完成，请稍后刷新页面查看；若一直不出现可重新提交。";
+  }
+  $("#addChBtn").addEventListener("click", () => {
+    const t = getToken();
+    $("#chInput").value = ""; $("#chNote").value = "";
+    $("#chSave").disabled = false;
+    $("#chMsg").textContent = t ? "" : "尚未配置 GitHub Token，请先点右上角“GitHub 标记设置”填写。";
+    $("#chMask").classList.add("show");
+    setTimeout(() => { try { $("#chInput").focus(); } catch(e){} }, 50);
+  });
+  $("#chCancel").addEventListener("click", () => $("#chMask").classList.remove("show"));
+  $("#chSave").addEventListener("click", async () => {
+    const token = getToken();
+    const input = $("#chInput").value.trim();
+    const note = $("#chNote").value.trim();
+    const msg = $("#chMsg");
+    if (!token) { msg.textContent = "请先点击右上角“GitHub 标记设置”填写 Token"; return; }
+    if (!input) { msg.textContent = "请填写频道链接、@handle 或频道 ID"; return; }
+    const low = input.toLowerCase();
+    const dup = channels.find(c => (c.id && low.includes(String(c.id).toLowerCase())) || (c.handle && low.includes(String(c.handle).toLowerCase())));
+    if (dup) { msg.textContent = "这个频道已经在监测列表里了：" + dup.name; return; }
+    $("#chSave").disabled = true;
+    msg.textContent = "正在提交到 GitHub…";
+    try {
+      const cur = await ghGetJson("data/pending_channels.json", token);
+      let arr = Array.isArray(cur.data) ? cur.data : [];
+      if (arr.some(x => x && x.input === input)) { msg.textContent = "该频道已提交过，云端正在处理或等待处理中…"; return; }
+      arr.push({ input, note, added_at: new Date().toISOString() });
+      await ghPutJson("data/pending_channels.json", arr, "申请添加频道: " + input, token);
+      $("#chInput").value = ""; $("#chNote").value = "";
+      await waitChannelResult(input, token, msg);
+    } catch (err) {
+      msg.textContent = "提交失败：" + (err && err.message ? err.message : err);
+    } finally {
+      $("#chSave").disabled = false;
+    }
+  });
   document.addEventListener("click", e => {
     const btn = e.target.closest ? e.target.closest(".mark-btn") : null;
     if (btn) openMark(btn.getAttribute("data-id"));
@@ -568,9 +672,12 @@
     $("#cfgMsg").textContent = t ? "Token 已保存到本浏览器" : "Token 已清空";
   });
   $("#ghClearBtn").addEventListener("click", () => { setToken(""); $("#ghTokenInput").value = ""; $("#cfgMsg").textContent = "Token 已清除"; });
-  ["markMask", "cfgMask"].forEach(mid => {
+  ["markMask", "cfgMask", "chMask"].forEach(mid => {
     $("#" + mid).addEventListener("click", e => {
-      if (e.target.id === mid) { if (mid === "markMask") closeMark(); else $("#cfgMask").classList.remove("show"); }
+      if (e.target.id === mid) {
+        if (mid === "markMask") closeMark();
+        else $("#" + mid).classList.remove("show");
+      }
     });
   });
 

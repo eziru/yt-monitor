@@ -115,6 +115,12 @@ python 更新监测.py --proxy http://127.0.0.1:7892
 
 注意：这个 Token 相当于该仓库的写入权限，只保存在你本机浏览器；如果泄露可在 GitHub 里随时撤销重生成。
 
+## 页面直接添加频道
+
+监测台右上角点「＋ 添加频道」，粘贴 YouTube 频道链接（`https://www.youtube.com/@xxx`）、`@handle`、频道 ID（`UC` 开头）或该频道任意视频链接，提交即可，无需改代码。
+
+流程：页面用 GitHub Token 把请求写入 `data/pending_channels.json` → 这次提交自动触发 GitHub Actions → `更新监测.py` 解析频道（ID、名称、订阅数、最新视频）并并入 `data/channels.json` → 页面会轮询显示结果，成功后刷新即可看到新频道。处理结果记录在 `data/channel_add_result.json`。只复用已有的 `Contents: Read and write` Token，不需要额外权限。
+
 ## 部署到 GitHub Pages
 
 1. 在 GitHub 新建仓库（如 `yt-monitor`），把本目录推上去；

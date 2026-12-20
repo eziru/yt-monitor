@@ -8,6 +8,7 @@
 import argparse
 import concurrent.futures
 import datetime as dt
+import html as html_lib
 import json
 import os
 import re
@@ -20,6 +21,7 @@ import xml.etree.ElementTree as ET
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(BASE, "data")
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 NS = {
     "a": "http://www.w3.org/2005/Atom",
     "yt": "http://www.youtube.com/xml/schemas/2015",
@@ -118,37 +120,197 @@ def subs_to_number(text):
     return int(round(n * mult))
 
 
-def fetch_subscribers(ch, proxy):
-    """用 curl 抓频道页，读取订阅数与视频总数。失败返回 None。"""
+def fetch_page(url, proxy):
+    """抓取任意页面 HTML，返回文本。"""
     curl = shutil.which("curl")
-    if not curl or not ch.get("handle"):
-        return None
-    cmd = [
-        curl, "-s", "--compressed", "--max-time", "25", "-A",
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-        "-H", "Accept-Language: en-US,en;q=0.9",
-        "-b", "CONSENT=YES+cb.20210328-17-p0.en+FX+123",
-        f"https://www.youtube.com/{ch['handle']}?hl=en",
-    ]
-    if proxy:
-        cmd[1:1] = ["-x", proxy]
+    if curl:
+        cmd = [curl, "-sL", "--compressed", "--max-time", "30", "-A", UA,
+               "-H", "Accept-Language: en-US,en;q=0.9",
+               "-b", "CONSENT=YES+cb.20210328-17-p0.en+FX+123", url]
+        if proxy:
+            cmd[1:1] = ["-x", proxy]
+        for attempt in range(3):
+            try:
+                r = subprocess.run(cmd, capture_output=True, timeout=45)
+                if r.returncode == 0 and r.stdout:
+                    return r.stdout.decode("utf-8", "ignore")
+            except Exception:  # noqa: BLE001
+                pass
+            time.sleep(1.5 + attempt * 1.5)
+    handlers = [urllib.request.ProxyHandler({"http": proxy, "https": proxy})] if proxy else []
+    opener = urllib.request.build_opener(*handlers)
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"})
+    with opener.open(req, timeout=30) as r:
+        return r.read().decode("utf-8", "ignore")
+
+
+def parse_channel_meta(html):
+    """从频道页 HTML 中提取频道 ID、名称、handle、订阅数与视频总数。"""
+    out = {}
+    m = (re.search(r'"externalId":"(UC[0-9A-Za-z_-]{22})"', html)
+         or re.search(r'"channelId":"(UC[0-9A-Za-z_-]{22})"', html)
+         or re.search(r'itemprop="identifier"\s+content="(UC[0-9A-Za-z_-]{22})"', html)
+         or re.search(r'youtube\.com/channel/(UC[0-9A-Za-z_-]{22})', html))
+    if m:
+        out["id"] = m.group(1)
+    m = (re.search(r'<meta\s+property="og:title"\s+content="([^"]+)"', html)
+         or re.search(r'<meta\s+content="([^"]+)"\s+property="og:title"', html)
+         or re.search(r"<title>([^<]+)</title>", html))
+    if m:
+        name = html_lib.unescape(m.group(1)).replace(" - YouTube", "").strip()
+        if name:
+            out["name"] = name
+    m = (re.search(r'"vanityChannelUrl":"https://www\.youtube\.com/(@[^"]+)"', html)
+         or re.search(r'youtube\.com/(@[A-Za-z0-9._-]+)', html))
+    if m:
+        out["handle"] = html_lib.unescape(m.group(1))
+    sm = (re.search(r'accessibilityLabel":"([^"]*?)\s+subscribers?,\s*([\d,]+)\s+videos"', html)
+          or re.search(r'accessibilityLabel":"([^"]*?)\s+subscribers?"', html))
+    if sm:
+        num = subs_to_number(sm.group(1))
+        if num is not None:
+            out["subscribers"] = num
+            out["subscribers_text"] = sm.group(1).strip()
+            if sm.lastindex and sm.lastindex >= 2:
+                out["videos_total"] = int(sm.group(2).replace(",", ""))
+    return out
+
+
+def fetch_subscribers(ch, proxy):
+    """抓频道页，读取订阅数与视频总数。失败返回 None。"""
+    handle = ch.get("handle") or ""
+    url = f"https://www.youtube.com/{handle}?hl=en" if handle else f"https://www.youtube.com/channel/{ch['id']}?hl=en"
     try:
-        r = subprocess.run(cmd, capture_output=True, timeout=40)
-        html = r.stdout.decode("utf-8", "ignore")
-        m = re.search(r'accessibilityLabel":"([^"]*?)\s+subscribers?,\s*([\d,]+)\s+videos"', html)
-        if not m:
-            m = re.search(r'accessibilityLabel":"([^"]*?)\s+subscribers?"', html)
-        if not m:
-            return None
-        num = subs_to_number(m.group(1))
-        if num is None:
-            return None
-        out = {"subscribers_text": m.group(1).strip(), "subscribers": num}
-        if m.lastindex and m.lastindex >= 2:
-            out["videos_total"] = int(m.group(2).replace(",", ""))
-        return out
+        meta = parse_channel_meta(fetch_page(url, proxy))
     except Exception:  # noqa: BLE001
         return None
+    if meta.get("subscribers") is None:
+        return None
+    out = {"subscribers_text": meta["subscribers_text"], "subscribers": meta["subscribers"]}
+    if meta.get("videos_total") is not None:
+        out["videos_total"] = meta["videos_total"]
+    return out
+
+
+def resolve_channel(inp, proxy):
+    """支持频道链接、@handle、UC 频道 ID、/channel/、/c/、/user/ 以及视频链接。"""
+    raw = (inp or "").strip()
+    if not raw:
+        raise ValueError("输入为空")
+    cid = ""
+    handle = ""
+    page_html = ""
+    page_url = ""
+
+    m = re.match(r"^(UC[0-9A-Za-z_-]{22})$", raw)
+    if m:
+        cid = m.group(1)
+    if not cid:
+        m = re.search(r"youtube\.com/channel/(UC[0-9A-Za-z_-]{22})", raw)
+        if m:
+            cid = m.group(1)
+    if not cid:
+        m = re.search(r"youtube\.com/@([A-Za-z0-9._-]+)", raw) or re.match(r"^@([A-Za-z0-9._-]+)$", raw)
+        if m:
+            handle = "@" + m.group(1)
+        elif re.match(r"^[A-Za-z0-9._-]+$", raw):
+            handle = "@" + raw
+    if not cid and not handle:
+        m = re.search(r"(?:youtu\.be/|youtube\.com/watch\?v=|youtube\.com/shorts/)([A-Za-z0-9_-]{11})", raw)
+        if m:
+            vhtml = fetch_page(f"https://www.youtube.com/watch?v={m.group(1)}&hl=en", proxy)
+            mm = (re.search(r'"channelId":"(UC[0-9A-Za-z_-]{22})"', vhtml)
+                  or re.search(r'"externalId":"(UC[0-9A-Za-z_-]{22})"', vhtml))
+            if not mm:
+                raise ValueError("无法从该视频链接解析出频道")
+            cid = mm.group(1)
+        elif re.search(r"youtube\.com/(c|user)/[A-Za-z0-9._-]+", raw):
+            page_url = raw if re.match(r"^https?://", raw) else "https://" + raw
+        else:
+            raise ValueError("无法识别的频道链接/ID，请填频道页链接、@handle 或 UC 开头的频道 ID")
+
+    if page_url and not cid:
+        page_html = fetch_page(page_url, proxy)
+        meta = parse_channel_meta(page_html)
+        cid = meta.get("id") or ""
+        if not cid:
+            raise ValueError("无法解析该链接对应的频道")
+
+    if not cid and handle:
+        page_url = f"https://www.youtube.com/{handle}?hl=en"
+        page_html = fetch_page(page_url, proxy)
+        meta = parse_channel_meta(page_html)
+        cid = meta.get("id") or ""
+        if not cid:
+            raise ValueError(f"无法解析频道 {handle}，请确认链接是否有效")
+
+    if not page_html:
+        page_url = f"https://www.youtube.com/channel/{cid}?hl=en"
+        page_html = fetch_page(page_url, proxy)
+    meta = parse_channel_meta(page_html)
+    meta["id"] = cid
+    if not meta.get("name"):
+        raise ValueError("无法读取频道名称，请稍后重试")
+    if not meta.get("handle"):
+        mh = re.search(r"youtube\.com/(@[A-Za-z0-9._-]+)", page_url or "")
+        if mh:
+            meta["handle"] = mh.group(1)
+    return meta
+
+
+def process_pending(channels, proxy, now):
+    """处理页面提交的待添加频道，返回 (results, processed_keys)。"""
+    raw = load("pending_channels.json", [])
+    if isinstance(raw, dict):
+        raw = raw.get("requests") or []
+    if not isinstance(raw, list) or not raw:
+        return [], set()
+    results = []
+    processed = set()
+    for item in raw:
+        if isinstance(item, str):
+            item = {"input": item}
+        if not isinstance(item, dict):
+            continue
+        inp = (item.get("input") or "").strip()
+        key = (inp, str(item.get("added_at") or ""))
+        processed.add(key)
+        if not inp:
+            results.append({"input": "", "ok": False, "error": "输入为空", "added_at": item.get("added_at")})
+            continue
+        try:
+            meta = resolve_channel(inp, proxy)
+            existing = next((c for c in channels if c.get("id") == meta["id"]), None)
+            if existing:
+                results.append({
+                    "input": inp, "ok": True, "id": existing["id"],
+                    "name": existing.get("name") or meta.get("name"),
+                    "message": "频道已在监测列表中", "added_at": item.get("added_at"),
+                })
+                continue
+            ch = {
+                "id": meta["id"],
+                "name": meta.get("name") or meta["id"],
+                "handle": meta.get("handle") or "",
+                "note": (item.get("note") or "").strip() or "页面添加",
+                "rss": f"https://www.youtube.com/feeds/videos.xml?channel_id={meta['id']}",
+            }
+            if meta.get("subscribers") is not None:
+                ch["subscribers"] = meta["subscribers"]
+                ch["subscribers_text"] = meta.get("subscribers_text") or ""
+                ch["subscribers_updated"] = now
+            if meta.get("videos_total") is not None:
+                ch["videos_total"] = meta["videos_total"]
+            channels.append(ch)
+            print(f"ADDED channel {ch['name']} ({ch['id']}) from {inp}")
+            results.append({
+                "input": inp, "ok": True, "id": ch["id"], "name": ch["name"],
+                "added_at": item.get("added_at"), "video_count": None,
+            })
+        except Exception as e:  # noqa: BLE001
+            print(f"ERROR add channel {inp}: {e}", file=sys.stderr)
+            results.append({"input": inp, "ok": False, "error": str(e), "added_at": item.get("added_at")})
+    return results, processed
 
 
 def fetch_channel(ch, proxy):
@@ -174,6 +336,8 @@ def main():
     videos = load("videos.json", [])
     by_id = {v["id"]: v for v in videos}
     now = dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).strftime("%Y-%m-%d %H:%M")
+    # 处理页面提交的待添加频道（可能新增到 channels）
+    add_results, processed_keys = process_pending(channels, args.proxy, now)
     status = {"updated_at": now, "channels": []}
     new_ids = []
 
@@ -240,6 +404,38 @@ def main():
     save("videos.json", videos)
     save("channels.json", channels)
     save("status.json", status)
+
+    if add_results:
+        count_by_cid = {c["id"]: c["count"] for c in status["channels"]}
+        for r in add_results:
+            if r.get("ok"):
+                r["video_count"] = count_by_cid.get(r.get("id"))
+        save("channel_add_result.json", {
+            "updated_at": dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).strftime("%Y-%m-%d %H:%M:%S"),
+            "results": add_results,
+        })
+        # 只移除本次已处理的条目，保留处理期间页面新提交的
+        cur = load("pending_channels.json", [])
+        if isinstance(cur, dict):
+            cur = cur.get("requests") or []
+        if isinstance(cur, list):
+            rest = []
+            for item in cur:
+                if isinstance(item, str):
+                    k = (item.strip(), "")
+                elif isinstance(item, dict):
+                    k = ((item.get("input") or "").strip(), str(item.get("added_at") or ""))
+                else:
+                    continue
+                if k not in processed_keys:
+                    rest.append(item)
+            save("pending_channels.json", rest)
+        for r in add_results:
+            if r.get("ok"):
+                print(f"CHANNEL_ADD ok: {r.get('name')} ({r.get('id')}) videos={r.get('video_count')}")
+            else:
+                print(f"CHANNEL_ADD fail: {r.get('input')} | {r.get('error')}")
+
     write_data_js(channels, videos)
 
     print(f"total videos: {len(videos)}")
