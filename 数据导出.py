@@ -78,6 +78,7 @@ def write_data_js(channels, videos):
         )
     published.sort(key=lambda x: (x.get("published") or "", x.get("created") or 0), reverse=True)
 
+    updated_at = dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).strftime("%Y-%m-%d %H:%M")
     with open(os.path.join(DATA, "data.js"), "w", encoding="utf-8") as f:
         f.write("window.CHANNELS = " + json.dumps(channels, ensure_ascii=False) + ";\n")
         f.write("window.VIDEOS = " + json.dumps(eff, ensure_ascii=False) + ";\n")
@@ -85,4 +86,20 @@ def write_data_js(channels, videos):
         f.write("window.BILI_VIDEOS = " + json.dumps(published, ensure_ascii=False) + ";\n")
         f.write("window.BILI_UNMATCHED = " + json.dumps(unm, ensure_ascii=False) + ";\n")
         f.write("window.STATUS = " + json.dumps(status, ensure_ascii=False) + ";\n")
-        f.write('window.UPDATED_AT = "' + dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).strftime("%Y-%m-%d %H:%M") + '";\n')
+        f.write('window.UPDATED_AT = "' + updated_at + '";\n')
+    # 供页面自动同步直接按 JSON 读取，不依赖浏览器动态执行 JS
+    with open(os.path.join(DATA, "data.json"), "w", encoding="utf-8") as f:
+        json.dump(
+            {
+                "CHANNELS": channels,
+                "VIDEOS": eff,
+                "OVERRIDES": overrides,
+                "BILI_VIDEOS": published,
+                "BILI_UNMATCHED": unm,
+                "STATUS": status,
+                "UPDATED_AT": updated_at,
+            },
+            f,
+            ensure_ascii=False,
+        )
+        f.write("\n")

@@ -705,17 +705,37 @@
     });
   });
 
+  function fetchTimeout(url, opts, ms){
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), ms || 15000);
+    return fetch(url, Object.assign({}, opts || {}, { signal: ctrl.signal })).finally(() => clearTimeout(timer));
+  }
   async function fetchLatestData(){
-    const r = await fetch("data/data.js?t=" + Date.now(), { cache: "no-store" });
-    if (!r.ok) throw new Error("读取数据失败：" + r.status);
-    const text = await r.text();
-    const w = {};
-    new Function("window", text)(w);
-    return w;
+    // 优先直接读 data.json（不需要动态执行脚本，更稳）
+    let lastErr = null;
+    try {
+      const r = await fetchTimeout("data/data.json?t=" + Date.now(), { cache: "no-store" });
+      if (r.ok) {
+        const j = await r.json();
+        if (j && Array.isArray(j.CHANNELS)) return j;
+      }
+      lastErr = new Error("data.json HTTP " + r.status);
+    } catch(e) { lastErr = e; }
+    // 兜底：读取 data.js
+    try {
+      const r = await fetchTimeout("data/data.js?t=" + Date.now(), { cache: "no-store" });
+      if (!r.ok) throw new Error("data.js HTTP " + r.status);
+      const text = await r.text();
+      const w = {};
+      new Function("window", text)(w);
+      return w;
+    } catch(e) {
+      throw lastErr || e;
+    }
   }
   async function fetchOverridesFile(){
     try {
-      const r = await fetch("data/overrides.json?t=" + Date.now(), { cache: "no-store" });
+      const r = await fetchTimeout("data/overrides.json?t=" + Date.now(), { cache: "no-store" }, 15000);
       if (!r.ok) return null;
       const o = await r.json();
       return (o && typeof o === "object" && !Array.isArray(o)) ? o : null;
@@ -738,7 +758,7 @@
     const old = btn.textContent;
     btn.disabled = true; btn.textContent = "同步中…";
     try { await refreshData({ force: true }); }
-    catch (e) { $("#updatedAt").textContent = "同步失败，稍后自动重试"; }
+    catch (e) { $("#updatedAt").textContent = "同步失败：" + (e && e.message ? e.message : e) + "（稍后自动重试）"; }
     finally { btn.disabled = false; btn.textContent = old; }
   });
   async function init(){
