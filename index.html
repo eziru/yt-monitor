@@ -98,6 +98,7 @@
     </div>
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
       <div class="sub" id="updatedAt"></div>
+      <button class="btn" id="refreshBtn">刷新数据</button>
       <button class="btn" id="addChBtn">＋ 添加频道</button>
       <button class="btn" id="ghCfgBtn">GitHub 标记设置</button>
     </div>
@@ -206,14 +207,28 @@
 </script>
 <script>
 (function(){
-  const rawVideos = (window.VIDEOS || []).slice();
-  let videos = rawVideos.map(v => Object.assign({}, v));
-  const channels = (window.CHANNELS || []);
-  let overrides = Object.assign({}, window.OVERRIDES || {});
+  let rawVideos = [];
+  let videos = [];
+  let channels = [];
+  let biliVideos = [];
+  let biliUnmatched = [];
+  let statusObj = {};
+  let updatedAt = "";
+  let overrides = {};
+  let sessionOverrides = {};
+  let lastSig = "";
   function applyOverrides(){
     videos = rawVideos.map(v => Object.assign({}, v, overrides[v.id] || {}));
   }
-  applyOverrides();
+  function loadFromWindow(win){
+    rawVideos = (win.VIDEOS || []).slice();
+    channels = win.CHANNELS || [];
+    biliVideos = win.BILI_VIDEOS || [];
+    biliUnmatched = win.BILI_UNMATCHED || [];
+    statusObj = win.STATUS || {};
+    updatedAt = win.UPDATED_AT || "";
+    applyOverrides();
+  }
   const STATUSES = ["全部","成片完成","预览完成","仅下载","未处理","已发布","短片"];
   let filterStatus = "全部";
   let filterChannel = "";
@@ -250,13 +265,16 @@
   const isNew = v => daysAgo(v.published) <= 7;
   const isDone = v => v["状态"] === "成片完成" || v["状态"] === "预览完成" || v["状态"] === "仅下载";
 
-  if (window.UPDATED_AT) $("#updatedAt").textContent = "数据更新于 " + window.UPDATED_AT;
-  (function renderErrBanner(){
-    const errs = ((window.STATUS || {}).channels || []).filter(c => c.error);
-    if (!errs.length) return;
+  function renderHeader(){
+    $("#updatedAt").textContent = updatedAt ? "数据更新于 " + updatedAt + "（每 30 秒自动同步）" : "";
+    const errs = ((statusObj || {}).channels || []).filter(c => c.error);
+    if (!errs.length) { $("#errBanner").style.display = "none"; return; }
     $("#errBanner").style.display = "block";
     $("#errBanner").textContent = "本次更新有 " + errs.length + " 个频道抓取失败（数据保留上次结果）：" + errs.map(c => c.name).join("、");
-  })();
+  }
+  function renderAll(){
+    renderHeader(); renderStats(); renderChannels(); renderSeg(); renderList(); renderUnmatched();
+  }
 
   function renderStats(){
     const total = videos.filter(v => v["状态"] !== "短片").length;
@@ -397,7 +415,7 @@
   $("#moreBtn").addEventListener("click", () => { limit += pageSize; renderList(); });
 
   function renderUnmatched(){
-    const arr = window.BILI_UNMATCHED || [];
+    const arr = biliUnmatched || [];
     if (!arr.length) return;
     $("#unmatchedWrap").style.display = "block";
     $("#unmatchedList").innerHTML = arr.map(b => {
@@ -416,7 +434,7 @@
   }
 
   function getPublished(){
-    const base = (window.BILI_VIDEOS || []).map(b => Object.assign({}, b));
+    const base = (biliVideos || []).map(b => Object.assign({}, b));
     const byYt = {};
     base.forEach(b => { if (b.youtube_id) byYt[b.youtube_id] = b; });
     base.forEach(b => {
@@ -570,9 +588,17 @@
         if (hit.ok) {
           const cnt = hit.video_count != null ? ("，已抓取 " + hit.video_count + " 条最新视频") : "";
           const note = hit.message ? ("（" + hit.message + "）") : cnt;
-          msg.innerHTML = "✅ 频道已添加：" + esc(hit.name || input) + (hit.id ? "（" + esc(hit.id) + "）" : "") + esc(note) + ' <button class="btn" id="chReload" style="margin-left:6px">刷新页面查看</button>';
-          const rb = document.getElementById("chReload");
-          if (rb) rb.addEventListener("click", () => location.reload());
+          const baseMsg = "✅ 频道已添加：" + esc(hit.name || input) + (hit.id ? "（" + esc(hit.id) + "）" : "") + esc(note);
+          msg.innerHTML = baseMsg + "，正在同步到页面…";
+          const depDeadline = Date.now() + 120000;
+          let deployed = false;
+          while (Date.now() < depDeadline) {
+            try { await refreshData(); } catch(e) {}
+            if (hit.id && channels.some(c => c.id === hit.id)) { deployed = true; break; }
+            await sleep(5000);
+          }
+          if (deployed) msg.innerHTML = baseMsg + "，页面已自动更新";
+          else msg.innerHTML = baseMsg + "，云端部署稍慢，页面会在后台自动同步显示";
         } else {
           msg.textContent = "添加失败：" + (hit.error || "无法解析该频道，请检查链接是否正确");
         }
@@ -650,9 +676,10 @@
     $("#markSave").disabled = true; $("#markMsg").textContent = "正在提交到 GitHub…";
     try {
       const data = await saveOverrideToGithub(id, entry, v ? (v["中文名"] || v["AI中文名"] || v.title) : id);
+      sessionOverrides = data;
       overrides = data;
       applyOverrides();
-      renderStats(); renderChannels(); renderSeg(); renderList(); renderUnmatched();
+      renderAll();
       closeMark();
     } catch (err) {
       $("#markMsg").textContent = "保存失败：" + (err && err.message ? err.message : err);
@@ -682,16 +709,49 @@
     });
   });
 
-  async function init(){
+  async function fetchLatestData(){
+    const r = await fetch("data/data.js?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) throw new Error("读取数据失败：" + r.status);
+    const text = await r.text();
+    const w = {};
+    new Function("window", text)(w);
+    return w;
+  }
+  async function fetchOverridesFile(){
     try {
       const r = await fetch("data/overrides.json?t=" + Date.now(), { cache: "no-store" });
-      if (r.ok) {
-        const o = await r.json();
-        if (o && typeof o === "object" && !Array.isArray(o)) overrides = o;
-      }
-    } catch (e) {}
-    applyOverrides();
-    renderStats(); renderChannels(); renderSeg(); renderList(); renderUnmatched();
+      if (!r.ok) return null;
+      const o = await r.json();
+      return (o && typeof o === "object" && !Array.isArray(o)) ? o : null;
+    } catch(e) { return null; }
+  }
+  async function refreshData(opts){
+    opts = opts || {};
+    const [w, fileOv] = await Promise.all([fetchLatestData(), fetchOverridesFile()]);
+    const sig = JSON.stringify(w) + "|" + JSON.stringify(fileOv || {});
+    if (!opts.force && sig === lastSig) return false;
+    lastSig = sig;
+    const remoteOv = Object.assign({}, (w.OVERRIDES && typeof w.OVERRIDES === "object") ? w.OVERRIDES : {}, fileOv || {});
+    overrides = Object.assign({}, remoteOv, sessionOverrides);
+    loadFromWindow(w);
+    renderAll();
+    return true;
+  }
+  $("#refreshBtn").addEventListener("click", async () => {
+    const btn = $("#refreshBtn");
+    const old = btn.textContent;
+    btn.disabled = true; btn.textContent = "同步中…";
+    try { await refreshData({ force: true }); }
+    catch (e) { $("#updatedAt").textContent = "同步失败，稍后自动重试"; }
+    finally { btn.disabled = false; btn.textContent = old; }
+  });
+  async function init(){
+    try { await refreshData({ force: true }); }
+    catch (e) { loadFromWindow(window); renderAll(); }
+    setInterval(() => { if (!document.hidden) refreshData().catch(() => {}); }, 30000);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) refreshData().catch(() => {});
+    });
   }
   init();
 })();
