@@ -360,8 +360,10 @@
   function renderList(){
     if (filterStatus === "已发布") { renderPublishedList(); return; }
     let vs = visible();
-    if (sortBy === "todo") {
-      vs = vs.slice().sort((a,b) => (a["状态"]==="未处理"?0:1) - (b["状态"]==="未处理"?0:1) || (b.published||"").localeCompare(a.published||""));
+    if (sortBy === "new") {
+      vs = vs.slice().sort((a,b) => (b.published_at || b.published || "").localeCompare(a.published_at || a.published || ""));
+    } else if (sortBy === "todo") {
+      vs = vs.slice().sort((a,b) => (a["状态"]==="未处理"?0:1) - (b["状态"]==="未处理"?0:1) || (b.published_at || b.published || "").localeCompare(a.published_at || a.published || ""));
     } else if (sortBy === "dur") {
       vs = vs.slice().sort((a,b) => (b.duration||0) - (a.duration||0));
     } else if (sortBy === "views") {

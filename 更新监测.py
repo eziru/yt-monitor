@@ -87,7 +87,8 @@ def parse_rss(xml_bytes):
     for e in root.findall("a:entry", NS):
         vid = e.find("yt:videoId", NS).text
         title = (e.find("a:title", NS).text or "").strip()
-        published = (e.find("a:published", NS).text or "")[:10]
+        published_raw = (e.find("a:published", NS).text or "")
+        published = published_raw[:10]
         m = e.find("media:group/media:thumbnail", NS)
         thumb = m.get("url", "") if m is not None else ""
         stats = e.find("media:group/media:community/media:statistics", NS)
@@ -99,6 +100,7 @@ def parse_rss(xml_bytes):
                 "id": vid,
                 "title": title,
                 "published": published,
+                "published_at": published_raw,
                 "thumbnail": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg",
                 "views": views,
                 "desc": desc,
@@ -393,6 +395,7 @@ def main():
                     "channel": ch["name"],
                     "title": ent["title"],
                     "published": ent["published"],
+                    "published_at": ent.get("published_at") or ent["published"],
                     "duration": None,
                     "views": ent["views"],
                     "thumbnail": ent["thumbnail"],
@@ -414,6 +417,8 @@ def main():
                     v["简介"] = ent["desc"]
                 if ent["published"]:
                     v["published"] = ent["published"]
+                if ent.get("published_at"):
+                    v["published_at"] = ent["published_at"]
                 if ent["views"] is not None:
                     v["views"] = ent["views"]
                 v.setdefault("thumbnail", ent["thumbnail"])
@@ -421,7 +426,7 @@ def main():
                 v.setdefault("channel", ch["name"])
         print(f"{ch['name']}: {len(entries)} entries")
 
-    videos.sort(key=lambda v: (v.get("published") or "", v.get("id") or ""), reverse=True)
+    videos.sort(key=lambda v: (v.get("published_at") or v.get("published") or "", v.get("id") or ""), reverse=True)
     save("videos.json", videos)
     save("channels.json", channels)
     save("status.json", status)
