@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-21 14:55",
+  "updated_at": "2026-12-21 16:47",
   "channels": [
     {
       "id": "UCxDx8sCdfHWnOa1E_iemtFw",
@@ -16,14 +16,14 @@
     {
       "id": "UCpgrEMx8diLrw7YNQ6r3uUw",
       "name": "Ink Explainer",
-      "count": 0,
-      "error": "RSS fetch failed: HTTP Error 503: Service Unavailable"
+      "count": 15,
+      "error": null
     },
     {
       "id": "UCjXCoo0SOXZD8BFgb5ABlMg",
       "name": "IFNation",
-      "count": 0,
-      "error": "RSS fetch failed: HTTP Error 503: Service Unavailable"
+      "count": 15,
+      "error": null
     },
     {
       "id": "UCopzq4NX3eYYPyw1VUi-8Xw",
@@ -34,8 +34,8 @@
     {
       "id": "UC-oioIwLj60FWNKYFjsfrrw",
       "name": "Slot Studio",
-      "count": 0,
-      "error": "RSS fetch failed: HTTP Error 503: Service Unavailable"
+      "count": 15,
+      "error": null
     },
     {
       "id": "UClyTaG_r431PZoQstNv1uQQ",
