@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-22 09:21",
+  "updated_at": "2026-12-22 15:19",
   "channels": [
     {
       "id": "UCxDx8sCdfHWnOa1E_iemtFw",
@@ -40,14 +40,14 @@
     {
       "id": "UClyTaG_r431PZoQstNv1uQQ",
       "name": "Miko",
-      "count": 15,
-      "error": null
+      "count": 0,
+      "error": "RSS fetch failed: HTTP Error 503: Service Unavailable"
     },
     {
       "id": "UCTRKbVsBIAowTvU4B4yxJTA",
       "name": "Andjobe",
-      "count": 15,
-      "error": null
+      "count": 0,
+      "error": "RSS fetch failed: HTTP Error 503: Service Unavailable"
     }
   ]
 }
