@@ -1,41 +1,41 @@
 {
-  "updated_at": "2026-12-22 15:19",
+  "updated_at": "2026-12-22 15:56",
   "channels": [
     {
       "id": "UCxDx8sCdfHWnOa1E_iemtFw",
       "name": "Bunker Days",
-      "count": 13,
-      "error": null
+      "count": 0,
+      "error": "RSS fetch failed: HTTP Error 503: Service Unavailable"
     },
     {
       "id": "UCEwbkI91uCLJnbf9Wf67X9w",
       "name": "Headlamp Guy",
-      "count": 15,
-      "error": null
+      "count": 0,
+      "error": "RSS fetch failed: HTTP Error 503: Service Unavailable"
     },
     {
       "id": "UCpgrEMx8diLrw7YNQ6r3uUw",
       "name": "Ink Explainer",
-      "count": 15,
-      "error": null
+      "count": 0,
+      "error": "RSS fetch failed: HTTP Error 503: Service Unavailable"
     },
     {
       "id": "UCjXCoo0SOXZD8BFgb5ABlMg",
       "name": "IFNation",
-      "count": 15,
-      "error": null
+      "count": 0,
+      "error": "RSS fetch failed: HTTP Error 503: Service Unavailable"
     },
     {
       "id": "UCopzq4NX3eYYPyw1VUi-8Xw",
       "name": "Dumb Doggo",
-      "count": 15,
-      "error": null
+      "count": 0,
+      "error": "RSS fetch failed: HTTP Error 503: Service Unavailable"
     },
     {
       "id": "UC-oioIwLj60FWNKYFjsfrrw",
       "name": "Slot Studio",
-      "count": 15,
-      "error": null
+      "count": 0,
+      "error": "RSS fetch failed: HTTP Error 503: Service Unavailable"
     },
     {
       "id": "UClyTaG_r431PZoQstNv1uQQ",
