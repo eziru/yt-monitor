@@ -1,11 +1,11 @@
 {
-  "updated_at": "2026-12-23 14:54",
+  "updated_at": "2026-12-23 15:52",
   "channels": [
     {
       "id": "UCxDx8sCdfHWnOa1E_iemtFw",
       "name": "Bunker Days",
-      "count": 13,
-      "error": null
+      "count": 0,
+      "error": "RSS fetch failed: HTTP Error 503: Service Unavailable"
     },
     {
       "id": "UCEwbkI91uCLJnbf9Wf67X9w",
@@ -16,14 +16,14 @@
     {
       "id": "UCpgrEMx8diLrw7YNQ6r3uUw",
       "name": "Ink Explainer",
-      "count": 15,
-      "error": null
+      "count": 0,
+      "error": "RSS fetch failed: HTTP Error 503: Service Unavailable"
     },
     {
       "id": "UCjXCoo0SOXZD8BFgb5ABlMg",
       "name": "IFNation",
-      "count": 15,
-      "error": null
+      "count": 0,
+      "error": "RSS fetch failed: HTTP Error 503: Service Unavailable"
     },
     {
       "id": "UCopzq4NX3eYYPyw1VUi-8Xw",
@@ -46,8 +46,8 @@
     {
       "id": "UCTRKbVsBIAowTvU4B4yxJTA",
       "name": "Andjobe",
-      "count": 15,
-      "error": null
+      "count": 0,
+      "error": "RSS fetch failed: HTTP Error 503: Service Unavailable"
     }
   ]
 }
