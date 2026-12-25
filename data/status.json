@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-25 09:47",
+  "updated_at": "2026-12-25 15:25",
   "channels": [
     {
       "id": "UCxDx8sCdfHWnOa1E_iemtFw",
@@ -34,8 +34,8 @@
     {
       "id": "UC-oioIwLj60FWNKYFjsfrrw",
       "name": "Slot Studio",
-      "count": 15,
-      "error": null
+      "count": 0,
+      "error": "RSS fetch failed: HTTP Error 503: Service Unavailable"
     },
     {
       "id": "UClyTaG_r431PZoQstNv1uQQ",
