@@ -1,17 +1,17 @@
 {
-  "updated_at": "2026-12-26 09:44",
+  "updated_at": "2026-12-26 14:59",
   "channels": [
     {
       "id": "UCxDx8sCdfHWnOa1E_iemtFw",
       "name": "Bunker Days",
-      "count": 14,
-      "error": null
+      "count": 0,
+      "error": "RSS fetch failed: HTTP Error 503: Service Unavailable"
     },
     {
       "id": "UCEwbkI91uCLJnbf9Wf67X9w",
       "name": "Headlamp Guy",
-      "count": 15,
-      "error": null
+      "count": 0,
+      "error": "RSS fetch failed: HTTP Error 503: Service Unavailable"
     },
     {
       "id": "UCpgrEMx8diLrw7YNQ6r3uUw",
