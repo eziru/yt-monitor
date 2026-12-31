@@ -1,11 +1,11 @@
 {
-  "updated_at": "2026-12-31 14:07",
+  "updated_at": "2026-12-31 15:42",
   "channels": [
     {
       "id": "UCxDx8sCdfHWnOa1E_iemtFw",
       "name": "Bunker Days",
-      "count": 14,
-      "error": null
+      "count": 0,
+      "error": "RSS fetch failed: HTTP Error 503: Service Unavailable"
     },
     {
       "id": "UCEwbkI91uCLJnbf9Wf67X9w",
@@ -46,8 +46,8 @@
     {
       "id": "UCTRKbVsBIAowTvU4B4yxJTA",
       "name": "Andjobe",
-      "count": 15,
-      "error": null
+      "count": 0,
+      "error": "RSS fetch failed: HTTP Error 503: Service Unavailable"
     }
   ]
 }
