@@ -1,11 +1,11 @@
 {
-  "updated_at": "2027-01-02 06:53",
+  "updated_at": "2027-01-02 11:24",
   "channels": [
     {
       "id": "UCxDx8sCdfHWnOa1E_iemtFw",
       "name": "Bunker Days",
-      "count": 15,
-      "error": null
+      "count": 0,
+      "error": "RSS fetch failed: HTTP Error 503: Service Unavailable"
     },
     {
       "id": "UCEwbkI91uCLJnbf9Wf67X9w",
@@ -34,8 +34,8 @@
     {
       "id": "UC-oioIwLj60FWNKYFjsfrrw",
       "name": "Slot Studio",
-      "count": 15,
-      "error": null
+      "count": 0,
+      "error": "RSS fetch failed: HTTP Error 503: Service Unavailable"
     },
     {
       "id": "UClyTaG_r431PZoQstNv1uQQ",
